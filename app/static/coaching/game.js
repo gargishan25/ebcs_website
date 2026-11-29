@@ -15,6 +15,22 @@ const cfgEl = document.getElementById("game-data");
 const noteEl = document.querySelector("[data-game-note]");
 if (host && cfgEl) init(JSON.parse(cfgEl.textContent));
 
+/* Lichess often writes two comments in a row ("{ text } { [%cal ...] }"), which
+ * chess.js can't read. Drop arrow/highlight commands, drop comments left empty,
+ * and merge neighbours into one comment. */
+function tidyPgn(pgn) {
+  const text = (pgn || "").replace(/\r\n/g, "\n");
+  const m = /\n\s*\n/.exec(text);
+  const head = m ? text.slice(0, m.index + m[0].length) : "";
+  let body = m ? text.slice(m.index + m[0].length) : text;
+  body = body.replace(/\{([^}]*)\}/g, (_, c) => {
+    const t = c.replace(/\[%[^\]]*\]/g, "").replace(/\s+/g, " ").trim();
+    return t ? `{ ${t} }` : " ";
+  });
+  let prev;
+  do { prev = body; body = body.replace(/\}\s*\{/g, " "); } while (body !== prev);
+  return head + body;
+}
 const cleanComment = (c) => (c || "").replace(/\[%[^\]]*\]/g, "").replace(/\s+/g, " ").trim();
 const gridOf = (chess) => chess.board().map((row) => row.map((p) => (p ? { type: p.type, color: p.color } : null)));
 function el(tag, cls) { const e = document.createElement(tag); if (cls) e.className = cls; return e; }
@@ -36,10 +52,11 @@ async function init(cfg) {
   let parsed = null, start = null;
   if (Chess) {
     try {
+      const pgn = tidyPgn(cfg.pgn);
       parsed = new Chess();
-      parsed.loadPgn(cfg.pgn);
+      parsed.loadPgn(pgn);
       const back = new Chess();
-      back.loadPgn(cfg.pgn);
+      back.loadPgn(pgn);
       while (back.undo()) { /* rewind to the starting position */ }
       start = back.fen();
     } catch (e) {
@@ -198,11 +215,23 @@ async function init(cfg) {
   }
 
   /* ----- puzzles ----- */
+  // After a puzzle move, play the opponent's reply automatically (unless that
+  // reply is itself a "Your turn" move), so the next puzzle comes up by itself.
+  function autoReply() {
+    const at = p;
+    if (!quiz || at >= N || turns.has(at)) return;
+    setTimeout(() => {
+      if (mode !== "view" || p !== at || lock) return;  // learner moved on already
+      go(at + 1, true);
+    }, REDUCE ? 300 : 900);
+  }
+
   function showAnswer() {
     const f = p;
     resolved.add(f); msg = null;
     p = f + 1; sel = targets = null;
     render({ from: hist[f].from, to: hist[f].to });
+    autoReply();
   }
 
   function attempt(from, to, animate) {
@@ -226,6 +255,7 @@ async function init(cfg) {
       if (quiz && cfg.foundUrl) post(cfg.foundUrl, { ply: f });
       p = f + 1; pzAt = -1;
       render(animate ? { from: mv.from, to: mv.to } : null);
+      autoReply();
       return;
     }
     // wrong: show it, shake, slide back
