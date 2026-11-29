@@ -9,6 +9,20 @@
 const GLYPH = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
 const VS = "︎"; // force text presentation (stops iOS turning pawns into emoji)
 const FILES = "abcdefgh";
+const REDUCE = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* Slide the piece now standing on `to` so it appears to travel from `from`. */
+function slide(boardEl, from, to) {
+  if (REDUCE || !from || !to) return;
+  const a = boardEl.querySelector(`.sq[data-sq="${from}"]`);
+  const b = boardEl.querySelector(`.sq[data-sq="${to}"]`);
+  const pc = b && b.querySelector(".pc");
+  if (!a || !pc) return;
+  const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+  pc.style.transform = `translate(${ra.left - rb.left}px, ${ra.top - rb.top}px)`;
+  pc.getBoundingClientRect(); // commit the start position
+  requestAnimationFrame(() => { pc.classList.add("slide"); pc.style.transform = ""; });
+}
 
 function parseFen(fen) {
   const rows = (fen || "").split(" ")[0].split("/");
@@ -31,7 +45,7 @@ const sqName = (r, f) => FILES[f] + (8 - r);
 function draw(el, grid, opts = {}) {
   const flip = !!opts.flip;
   const board = document.createElement("div");
-  board.className = "board" + (opts.readonly ? " ro" : "");
+  board.className = "board" + (opts.readonly ? " ro" : "") + (opts.cls ? " " + opts.cls : "");
   for (let i = 0; i < 64; i++) {
     const vr = Math.floor(i / 8), vf = i % 8;
     const r = flip ? 7 - vr : vr, f = flip ? 7 - vf : vf;
@@ -131,10 +145,11 @@ function mount(host, Chess) {
     return `<span class="turn-dot ${game.turn()}"></span> ${side} to move` + (call("inCheck", "in_check") ? " - check" : "");
   };
 
-  const render = () => {
+  const render = (anim) => {
     const grid = game.board().map((row) => row.map((p) => (p ? { type: p.type, color: p.color } : null)));
     const check = call("inCheck", "in_check") ? kingSquare(game.turn()) : null;
-    draw(surface, grid, { flip, sel, targets, last, check });
+    const boardEl = draw(surface, grid, { flip, sel, targets, last, check, cls: solved ? "solved" : "" });
+    if (anim) slide(boardEl, anim.from, anim.to);
     if (!lock && !status.dataset.sticky) status.innerHTML = isPuzzle && !solved
       ? `${turnText()}. Find the best move.` : turnText();
     const h = game.history();
@@ -147,7 +162,7 @@ function mount(host, Chess) {
     return out;
   };
 
-  const tryMove = (from, to) => {
+  const tryMove = (from, to, animate = true) => {
     let mv = null;
     try { mv = game.move({ from, to, promotion: "q" }); } catch (e) { mv = null; }
     sel = null; targets = null;
@@ -165,12 +180,17 @@ function mount(host, Chess) {
         lock = true;
         status.className = "board-status no";
         status.textContent = `${mv.san} isn't it. Look again: checks, captures, threats.`;
-        render();
-        setTimeout(() => { game.undo(); last = null; lock = false; status.className = "board-status"; render(); }, 900);
+        render(animate ? { from: mv.from, to: mv.to } : null);
+        const b = surface.querySelector(".board");
+        if (b && !REDUCE) setTimeout(() => b.classList.add("shake"), animate ? 200 : 0);
+        setTimeout(() => {
+          game.undo(); last = null; lock = false; status.className = "board-status";
+          render({ from: mv.to, to: mv.from });   // slide back
+        }, 900);
         return true;
       }
     }
-    render();
+    render(animate ? { from: mv.from, to: mv.to } : null);
     return true;
   };
 
@@ -209,7 +229,7 @@ function mount(host, Chess) {
     d.ghost.remove();
     const el = document.elementFromPoint(e.clientX, e.clientY);
     const target = el && el.closest && el.closest(".sq");
-    if (target && target.dataset.sq !== d.from && targets && targets[target.dataset.sq] !== undefined) tryMove(d.from, target.dataset.sq);
+    if (target && target.dataset.sq !== d.from && targets && targets[target.dataset.sq] !== undefined) tryMove(d.from, target.dataset.sq, false);
     else render();
   });
 

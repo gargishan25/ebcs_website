@@ -170,3 +170,50 @@ h3 { font-size: 1.7rem; margin-bottom: 0.6rem; }
 @media (max-width: 700px) {
   .coaching-landing { grid-template-columns: 1fr; }
 }
+
+/* =====================================================================
+   Background D: soft gradient + large faint chess pieces (Nov 2026)
+   ===================================================================== */
+body { background: linear-gradient(180deg, var(--bg), var(--bg-2)); background-attachment: fixed; }
+.bg-pieces { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
+.bg-pieces span {
+  position: absolute; line-height: 1; color: #0c2c5b; opacity: .07; will-change: translate;
+  font-family: "Apple Symbols", "Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans", serif;
+}
+.bp-king   { font-size: clamp(140px, 15vw, 230px); right: 4vw;  top: 70px;  transform: rotate(12deg); }
+.bp-rook   { font-size: clamp(180px, 21vw, 310px); left: -5vw; top: 34vh;  transform: rotate(7deg); }
+.bp-knight { font-size: clamp(240px, 30vw, 440px); right: -5vw; top: 58vh;  transform: rotate(-10deg); }
+.bp-pawn   { font-size: clamp(110px, 12vw, 175px); left: 44vw; top: 88vh;  transform: rotate(-8deg); }
+.site-header { z-index: 20; }
+main, .site-footer { position: relative; z-index: 1; }
+@media (max-width: 700px) {
+  .bg-pieces span { opacity: .05; }
+  .bp-pawn, .bp-king { display: none; }
+}
+
+/* ---------------------------------------------------- motion (site) --- */
+main { animation: page-in .35s ease-out backwards; }
+@keyframes page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* scroll reveal (classes added by static/js/motion.js) */
+.motion .rv { opacity: 0; translate: 0 18px; transition: opacity .6s ease, translate .6s cubic-bezier(.2,.7,.2,1); }
+.motion .rv.in { opacity: 1; translate: none; }
+
+/* hero heading words */
+.motion .hero-copy h1 .hw { display: inline-block; animation: hw-in .55s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes hw-in { from { opacity: 0; transform: translateY(22px); } to { opacity: 1; transform: none; } }
+
+/* team cards lift, photos zoom slightly */
+.team-card { transition: transform .25s ease, box-shadow .25s ease; }
+.team-card:hover { transform: translateY(-6px); box-shadow: 0 24px 54px rgba(17, 40, 79, 0.2); }
+.team-photo { transition: transform .35s ease; }
+.team-card:hover .team-photo { transform: scale(1.06); }
+
+/* buttons press */
+.button { transition: transform .15s ease, box-shadow .15s ease; }
+.button:active { transform: translateY(1px) scale(.98); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important;
+                           transition-duration: .001ms !important; }
+}

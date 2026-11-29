@@ -195,7 +195,7 @@ def ring_svg(fraction, size=88, stroke=8):
     return Markup(
         f'<svg class="ring" viewBox="0 0 {size} {size}" width="{size}" height="{size}">'
         f'<circle class="ring-track" cx="{size/2}" cy="{size/2}" r="{r}" stroke-width="{stroke}"/>'
-        f'<circle class="ring-fill" cx="{size/2}" cy="{size/2}" r="{r}" stroke-width="{stroke}" '
+        f'<circle class="ring-fill" style="--c:{c:.1f}" cx="{size/2}" cy="{size/2}" r="{r}" stroke-width="{stroke}" '
         f'stroke-dasharray="{c:.1f}" stroke-dashoffset="{c * (1 - fraction):.1f}" '
         f'transform="rotate(-90 {size/2} {size/2})"/></svg>'
     )

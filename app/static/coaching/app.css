@@ -634,3 +634,75 @@ kbd, .kbd {
   .msg { max-width: 92%; }
   .statement { padding: 24px; }
 }
+
+
+/* =====================================================================
+   Motion (Nov 2026). Everything respects "reduce motion" (bottom).
+   ===================================================================== */
+/* page fade-in */
+.cx-page, .cx-pub { animation: cx-page-in .3s ease-out backwards; }
+@keyframes cx-page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* buttons press, clickable cards lift */
+.btn { transition: background .12s, border-color .12s, transform .12s, box-shadow .12s; }
+.btn:active { transform: translateY(1px) scale(.98); }
+.card.card-navy, .ticket, .lesson-card { transition: transform .18s ease, box-shadow .18s ease, border-color .12s; }
+.ticket:hover { transform: translateY(-2px); box-shadow: var(--shadow-2); }
+.todo, .list-hover > li { transition: background .12s; }
+
+/* landing: preview card floats; its skill bars fill when it appears */
+.cx-preview-wrap { position: relative; }
+.cx-preview { animation: cx-float 6s ease-in-out infinite; }
+@keyframes cx-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+.motion .cx-preview-wrap .meter .track i { transform: scaleX(0); transform-origin: left center;
+  transition: transform 1s cubic-bezier(.2,.7,.2,1) .35s; }
+.motion .cx-preview-wrap.in .meter .track i { transform: none; }
+.motion .cx-preview-wrap.in .meter:nth-child(2) .track i { transition-delay: .5s; }
+.motion .cx-preview-wrap.in .meter:nth-child(3) .track i { transition-delay: .65s; }
+
+/* landing: "How it works" steps light up in order */
+.motion .cx-how > div.in .n { animation: cx-step 1s ease both; animation-delay: inherit; }
+@keyframes cx-step { 0% { color: var(--gold); } 40% { color: var(--blue); text-shadow: 0 0 12px rgba(24,87,166,.35); }
+                     100% { color: var(--gold); text-shadow: none; } }
+
+/* landing: mini board, knight hops b1 -> c3 style (one L-move) */
+.cx-hop { position: absolute; left: -30px; top: -30px; z-index: 2; display: grid;
+  grid-template-columns: repeat(4, 20px); grid-template-rows: repeat(4, 20px);
+  border-radius: 6px; overflow: hidden; box-shadow: 0 10px 26px rgba(12,44,91,.22), 0 0 0 3px #fff; }
+.cx-hop i { display: block; }
+.cx-hop i.l { background: #e8edf3; }
+.cx-hop i.d { background: #8fa6c1; }
+.cx-hop i.to { animation: cx-hop-mark .4s ease 1.55s both; }
+@keyframes cx-hop-mark { to { box-shadow: inset 0 0 0 20px rgba(195,154,67,.55); } }
+.cx-hop-n { position: absolute; left: 0; top: 60px; width: 20px; height: 20px; line-height: 20px; text-align: center;
+  font-size: 17px; color: #141b26; font-family: "Apple Symbols", "Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans", serif;
+  animation: cx-hop .75s cubic-bezier(.3,.6,.3,1) .8s both; }
+@keyframes cx-hop {
+  0%   { transform: translate(0, 0) scale(1); }
+  45%  { transform: translate(10px, -34px) scale(1.35); }
+  100% { transform: translate(20px, -40px) scale(1); }
+}
+@media (max-width: 860px) { .cx-hop { left: 8px; top: -24px; } }
+
+/* platform: skill map grows from the centre, hours ring fills */
+.radar-shape { transform-box: view-box; transform-origin: center; animation: cx-radar .9s cubic-bezier(.2,.8,.2,1) both; }
+.radar-prev { animation: cx-fade .6s ease .5s both; }
+@keyframes cx-radar { from { transform: scale(0); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes cx-fade { from { opacity: 0; } }
+.ring-fill { animation: cx-ring 1.1s cubic-bezier(.2,.7,.2,1) .15s backwards; }
+@keyframes cx-ring { from { stroke-dashoffset: var(--c); } }
+
+/* lesson boards: slide, solve glow, wrong-move shake (see board.js) */
+.pc.slide { transition: transform .2s cubic-bezier(.2,.7,.2,1); }
+.board.solved { box-shadow: 0 0 0 3px var(--green), 0 0 28px rgba(29,115,72,.45); transition: box-shadow .3s; }
+.board.solved .sq.last::after { animation: cx-pulse .7s ease 2; }
+@keyframes cx-pulse { 50% { background: rgba(29,115,72,.45); } }
+.board.shake { animation: cx-shake .38s ease; }
+@keyframes cx-shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .cx-page, .cx-pub, .cx-preview, .cx-hop-n, .cx-hop i.to, .radar-shape, .radar-prev, .ring-fill,
+  .board.shake, .board.solved .sq.last::after { animation: none !important; }
+  .cx-hop-n { transform: translate(20px, -40px); }
+  .pc.slide, .btn, .ticket { transition: none !important; }
+}

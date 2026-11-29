@@ -17,6 +17,7 @@
         </div>
       </div>
 
+      <div class="cx-preview-wrap">
       <div class="cx-preview" aria-hidden="true">
         <div class="bar"><i></i><i></i><i></i></div>
         <div class="body">
@@ -35,6 +36,12 @@
           <div class="hr" style="margin:4px 0"></div>
           <div class="row-between small"><span>Homework: Knight fork</span><span class="pill pill-green">Done</span></div>
         </div>
+      </div>
+      {# Decorative mini board: a knight hops into place once on page load. #}
+      <div class="cx-hop" aria-hidden="true">
+        {% for r in range(4) %}{% for c in range(4) %}<i class="{{ 'd' if (r + c) % 2 else 'l' }}{% if (r, c) == (3, 0) %} from{% elif (r, c) == (1, 1) %} to{% endif %}"></i>{% endfor %}{% endfor %}
+        <span class="cx-hop-n">&#9822;&#65038;</span>
+      </div>
       </div>
     </div>
   </section>
