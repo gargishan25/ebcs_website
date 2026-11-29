@@ -72,6 +72,19 @@ function draw(el, grid, opts = {}) {
   return board;
 }
 
+/* Shared with game.js (lesson games). */
+export { draw, parseFen, slide, sqName, turnOf, REDUCE };
+let chessPromise = null;
+export function loadChess() {
+  if (!chessPromise) {
+    const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 8000));
+    chessPromise = Promise.race([import("https://cdn.jsdelivr.net/npm/chess.js@1/+esm"), timeout])
+      .then((m) => m.Chess)
+      .catch((e) => { console.warn("chess.js unavailable, boards are read-only", e); return null; });
+  }
+  return chessPromise;
+}
+
 /* ---------------------------------------------------------------- mini --- */
 document.querySelectorAll("[data-board-mini]").forEach((el) => {
   el.classList.add("mini-board");
@@ -88,13 +101,7 @@ if (hosts.length) {
     host.replaceChildren(holder);
     draw(holder, parseFen(host.dataset.fen), { readonly: true, flip: turnOf(host.dataset.fen) === "b" });
   });
-  let Chess = null;
-  try {
-    const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 8000));
-    ({ Chess } = await Promise.race([import("https://cdn.jsdelivr.net/npm/chess.js@1/+esm"), timeout]));
-  } catch (e) {
-    console.warn("chess.js unavailable, boards are read-only", e);
-  }
+  const Chess = await loadChess();
   hosts.forEach((host) => mount(host, Chess));
 }
 

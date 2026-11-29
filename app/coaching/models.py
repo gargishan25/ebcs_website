@@ -433,3 +433,58 @@ class Event(db.Model):
 
 def log_event(actor, verb, subject=""):
     db.session.add(Event(actor_id=actor.id if actor else None, verb=verb, subject=subject[:200]))
+
+
+class LessonGame(db.Model):
+    """A game (usually a Lichess study chapter) attached to a lesson.
+
+    Learners step through it move by move. `your_turn` lists the 0-based
+    mainline move numbers the learner has to find themselves.
+    """
+
+    __tablename__ = "cp_lesson_game"
+
+    id = db.Column(db.Integer, primary_key=True)
+    lesson_id = db.Column(db.Integer, db.ForeignKey("cp_lesson.id"), unique=True, nullable=False)
+    pgn = db.Column(db.Text, nullable=False)
+    study_name = db.Column(db.String(200))
+    source_url = db.Column(db.String(300), index=True)
+    orientation = db.Column(db.String(5), default="white")
+    your_turn = db.Column(db.Text, default="[]")
+    created_at = db.Column(db.DateTime, default=_now)
+
+    lesson = db.relationship("Lesson", backref=db.backref("game", uselist=False))
+
+    @property
+    def turns(self):
+        try:
+            return sorted({int(x) for x in json.loads(self.your_turn or "[]")})
+        except (ValueError, TypeError):
+            return []
+
+    def set_turns(self, plies):
+        self.your_turn = json.dumps(sorted({int(x) for x in plies}))
+
+
+class LessonProgress(db.Model):
+    """Which "Your turn" moves a learner has found in a game lesson."""
+
+    __tablename__ = "cp_lesson_progress"
+    __table_args__ = (db.UniqueConstraint("lesson_id", "user_id"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    lesson_id = db.Column(db.Integer, db.ForeignKey("cp_lesson.id"), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("cp_user.id"), nullable=False, index=True)
+    found = db.Column(db.Text, default="[]")
+    updated_at = db.Column(db.DateTime, default=_now)
+
+    @property
+    def found_list(self):
+        try:
+            return sorted({int(x) for x in json.loads(self.found or "[]")})
+        except (ValueError, TypeError):
+            return []
+
+    def add(self, ply):
+        self.found = json.dumps(sorted(set(self.found_list) | {int(ply)}))
+        self.updated_at = _now()

@@ -1,0 +1,18 @@
+{% extends "coaching/shell.html" %}
+{% import "coaching/_ui.html" as ui with context %}
+{% set active_nav = "coaching.library" %}
+{% block title %}Import Lichess Study{% endblock %}
+{% block crumbs %}<a href="{{ url_for('coaching.library') }}">Library</a><span class="sep">/</span><b>Import Lichess Study</b>{% endblock %}
+{% block content %}
+<div class="cx-head"><div><h1>Import Lichess Study</h1><div class="sub">Paste the link to a public or unlisted Lichess study. Each chapter becomes its own lesson.</div></div></div>
+<form method="POST" novalidate style="max-width:560px">
+  {{ form.hidden_tag() }}
+  <div class="card">
+    <div class="card-b">
+      {{ ui.field(form.link, placeholder="https://lichess.org/study/...") }}
+      <div class="f-row">{{ ui.field(form.track) }}{{ ui.field(form.level) }}</div>
+    </div>
+    <div class="card-f row"><button class="btn btn-primary" type="submit">Import</button><a class="btn btn-ghost" href="{{ url_for('coaching.library') }}">Cancel</a></div>
+  </div>
+</form>
+{% endblock %}

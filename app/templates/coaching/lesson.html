@@ -15,14 +15,21 @@
   </div>
 </div>
 
-<div class="grid {% if l.fen %}g-2{% endif %}" style="align-items:start;gap:28px">
-  {% if l.fen %}
+<div class="grid {% if l.fen or game_cfg %}g-2{% endif %}" style="align-items:start;gap:28px">
+  {% if game_cfg %}
+  <div class="card"><div class="card-b">
+    <div data-game></div>
+    <script type="application/json" id="game-data">{{ game_cfg|tojson }}</script>
+    {% if l.game.source_url %}<div class="small muted gv-source">From the Lichess study: <a href="{{ l.game.source_url }}" target="_blank" rel="noopener">{{ l.game.study_name or l.game.source_url }}</a></div>{% endif %}
+  </div></div>
+  {% elif l.fen %}
   <div class="card"><div class="card-b">
     <div data-board data-fen="{{ l.fen }}" data-solution="{{ l.solution or '' }}" data-solution-text="{{ l.solution or '' }}"></div>
   </div></div>
   {% endif %}
   <div class="stack">
-    <div class="card"><div class="card-b" style="padding:22px 24px"><div class="prose">{{ l.body|body }}</div></div></div>
+    {% if game_cfg %}<div class="card gv-note-card"><div class="card-b" style="padding:18px 22px"><div class="prose" data-game-note></div></div></div>{% endif %}
+    {% if l.body or not game_cfg %}<div class="card"><div class="card-b" style="padding:22px 24px"><div class="prose">{{ l.body|body }}</div></div></div>{% endif %}
 
     {% if assignment %}
     <form class="card card-accent" method="POST" action="{{ url_for('coaching.assignment_toggle', assignment_id=assignment.id) }}">
@@ -47,4 +54,4 @@
   </div>
 </div>
 {% endblock %}
-{% block scripts %}<script type="module" src="{{ url_for('static', filename='coaching/board.js') }}"></script>{% endblock %}
+{% block scripts %}{% if game_cfg %}<script type="module" src="{{ url_for('static', filename='coaching/game.js') }}"></script>{% else %}<script type="module" src="{{ url_for('static', filename='coaching/board.js') }}"></script>{% endif %}{% endblock %}

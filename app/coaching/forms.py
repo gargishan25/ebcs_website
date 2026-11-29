@@ -177,6 +177,14 @@ class LessonForm(FlaskForm):
     submit = SubmitField("Save lesson")
 
 
+class StudyImportForm(FlaskForm):
+    link = StringField("Study link", validators=[DataRequired(), Length(max=300)])
+    track = SelectField("Track", choices=TRACKS)
+    level = SelectField("Level", choices=[("1", "1 - Beginner"), ("2", "2 - Developing"),
+                                          ("3", "3 - Intermediate"), ("4", "4 - Advanced")], default="2")
+    submit = SubmitField("Import")
+
+
 class CoachReviewForm(FlaskForm):
     status = SelectField("Status", choices=[("applied", "Applied"), ("screening", "Screening"),
                                            ("approved", "Approved"), ("paused", "Paused"),

@@ -493,6 +493,23 @@ kbd, .kbd {
 .turn-dot.w { background: #fff; }
 .turn-dot.b { background: #141b26; }
 .movelist { font-family: var(--mono); font-size: 12.5px; color: var(--ink-2); }
+.gv [hidden], .card[hidden] { display: none !important; }
+.gv-prompt { margin-top: 12px; padding: 10px 14px; border-radius: 8px; background: var(--blue-soft); border-left: 3px solid var(--blue); }
+.gv-prompt .strong { color: var(--blue); }
+.gv .board-status { margin-top: 8px; }
+.gv .board-status:empty { display: none; }
+.gv-nav .btn { min-width: 40px; justify-content: center; }
+.gv-moves { margin-top: 12px; line-height: 1.9; max-height: 220px; overflow-y: auto; }
+.gv-no { color: var(--ink-4); margin: 0 3px 0 6px; }
+.gv-no:first-child { margin-left: 0; }
+.gv-mv { padding: 1px 4px; border-radius: 4px; cursor: pointer; }
+.gv-mv:hover { background: var(--line-2); }
+.gv-mv.on { background: var(--blue); color: #fff; }
+.gv-mv.yt { box-shadow: inset 0 -2px 0 rgba(195,154,67,.95); font-weight: 600; }
+.gv-engine { margin-top: 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.gv-eval { font: 700 20px var(--mono); color: var(--ink); margin: 2px 0; min-height: 26px; }
+.gv-line { font-family: var(--mono); font-size: 12.5px; color: var(--ink-2); }
+.gv-source { margin-top: 12px; }
 
 /* ------------------------------------------------------------- palette --- */
 .pal-back { position: fixed; inset: 0; background: rgba(14,23,38,.35); z-index: 80; display: none; align-items: flex-start; justify-content: center; padding-top: 14vh; }

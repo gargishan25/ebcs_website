@@ -89,6 +89,7 @@
         <li>
           {% if a.completed_at %}<span class="pill pill-green no-dot">Done</span>{% else %}<span class="pill pill-blue no-dot">Open</span>{% endif %}
           <a class="grow" href="{{ url_for('coaching.lesson', slug=a.lesson.slug) }}">{{ a.lesson.title }}</a>
+          {% set gp = game_progress.get(a.lesson_id) %}{% if gp %}<span class="meta">Found {{ gp[0] }} of {{ gp[1] }} moves</span>{% endif %}
           <span class="meta">{{ a.due_on.strftime("%b %-d") if a.due_on else a.assigned_at|rel }}</span>
         </li>
         {% endfor %}

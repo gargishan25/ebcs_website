@@ -10,6 +10,7 @@
       {% for k, label in tracks %}<a href="{{ url_for('coaching.library', track=k) }}" class="{% if track == k %}on{% endif %}">{{ label }}</a>{% endfor %}
     </div>
     {% if current_user.is_admin or (current_user.is_coach and current_user.coach and current_user.coach.status == "approved") %}
+      <a class="btn" href="{{ url_for('coaching.lesson_import') }}">{{ ui.icon("plus") }} Import Lichess Study</a>
       <a class="btn btn-primary" href="{{ url_for('coaching.lesson_edit') }}">{{ ui.icon("plus") }} New lesson</a>
     {% endif %}
   </div>

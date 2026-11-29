@@ -2,16 +2,18 @@
 from collections import defaultdict
 from datetime import datetime, time, timedelta
 
-from flask import Response, abort, flash, redirect, render_template, request, url_for
+from flask import Response, abort, flash, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
+from flask_wtf.csrf import generate_csrf
 
 from ..models import db
 from . import bp
 from .catalog import DAYS, HOURS, SKILLS, SKILL_LABELS, TRACKS
 from .forms import (AssignForm, AvailabilityForm, FeedbackForm, HourForm, LessonForm, MessageForm,
-                    ReportForm, SessionForm)
-from .models import (Assignment, HourEntry, Lesson, Message, Pairing, Session as CSession,
-                     SkillAssessment, User, log_event)
+                    ReportForm, SessionForm, StudyImportForm)
+from . import lichess
+from .models import (Assignment, HourEntry, Lesson, LessonGame, LessonProgress, Message, Pairing,
+                     Session as CSession, SkillAssessment, User, log_event)
 from .util import (bars_svg, fmt_dt, local_now, local_to_utc, radar_svg, ring_svg, roles_required,
                    to_local)
 
@@ -472,7 +474,16 @@ def learner_file(user_id):
                                   Lesson.query.filter_by(published=True).order_by(Lesson.track, Lesson.level).all()]
     sessions = sorted([s for pr in learner.learner_pairings for s in pr.sessions],
                       key=lambda s: s.starts_at, reverse=True)
+    game_progress = {}
+    if pairing:
+        for a in pairing.assignments:
+            g = a.lesson.game
+            if g and g.turns and a.lesson_id not in game_progress:
+                prog = LessonProgress.query.filter_by(lesson_id=a.lesson_id, user_id=user_id).first()
+                got = len(set(prog.found_list) & set(g.turns)) if prog else 0
+                game_progress[a.lesson_id] = (got, len(g.turns))
     return render_template("coaching/learner_file.html", learner=learner, profile=learner.learner, pairing=pairing,
+                           game_progress=game_progress,
                            snap=now_snap, radar=radar_svg(SKILLS, now_snap, previous=prev_snap or None),
                            history=history, assign_form=assign_form, sessions=sessions,
                            skill_labels=SKILL_LABELS)
@@ -569,7 +580,26 @@ def lesson(slug):
                 if a.lesson_id == l.id and not a.completed_at:
                     assignment = a
     siblings = Lesson.query.filter_by(track=l.track, published=True).order_by(Lesson.level, Lesson.title).all()
-    return render_template("coaching/lesson.html", l=l, assignment=assignment, siblings=siblings)
+    game_cfg = None
+    if l.game:
+        found = []
+        if current_user.is_learner:
+            prog = LessonProgress.query.filter_by(lesson_id=l.id, user_id=current_user.id).first()
+            found = prog.found_list if prog else []
+        game_cfg = {
+            "pgn": l.game.pgn,
+            "orientation": l.game.orientation or "white",
+            "turns": l.game.turns,
+            "found": found,
+            "canEdit": bool(current_user.is_admin or l.created_by_id == current_user.id),
+            "isLearner": bool(current_user.is_learner),
+            "turnsUrl": url_for("coaching.lesson_turns", slug=l.slug),
+            "foundUrl": url_for("coaching.lesson_found", slug=l.slug),
+            "engineUrl": url_for("static", filename="coaching/engine/stockfish-18-lite-single.js"),
+            "csrf": generate_csrf(),
+        }
+    return render_template("coaching/lesson.html", l=l, assignment=assignment, siblings=siblings,
+                           game_cfg=game_cfg)
 
 
 def _slugify(text):
@@ -607,6 +637,103 @@ def lesson_edit(slug=None):
         flash("Lesson saved.", "success")
         return redirect(url_for("coaching.lesson", slug=l.slug))
     return render_template("coaching/lesson_edit.html", form=form, l=l)
+
+
+@bp.route("/app/library/import", methods=["GET", "POST"])
+@roles_required("coach")
+def lesson_import():
+    """Turn every chapter of a public/unlisted Lichess study into a lesson."""
+    if current_user.is_coach and (not current_user.coach or current_user.coach.status != "approved"):
+        abort(403)
+    form = StudyImportForm()
+    if form.validate_on_submit():
+        sid = lichess.study_id(form.link.data)
+        if not sid:
+            form.link.errors.append("That doesn't look like a Lichess study link.")
+            return render_template("coaching/lesson_import.html", form=form)
+        try:
+            chapters = lichess.split_chapters(lichess.fetch_study(sid))
+        except lichess.Busy:
+            flash("Lichess is busy right now. Try again in a minute.", "error")
+            return render_template("coaching/lesson_import.html", form=form)
+        except lichess.LoadFailed:
+            chapters = []
+        if not chapters:
+            flash("Couldn't load that study. Make sure it's public or unlisted on Lichess.", "error")
+            return render_template("coaching/lesson_import.html", form=form)
+
+        study_name = chapters[0]["headers"].get("StudyName") or ""
+        imported = 0
+        for i, ch in enumerate(chapters, 1):
+            h = ch["headers"]
+            source = (h.get("ChapterURL") or f"https://lichess.org/study/{sid}#{i}")[:300]
+            if LessonGame.query.filter_by(source_url=source).first():
+                continue  # already imported this chapter
+            name = h.get("StudyName") or study_name
+            title = (h.get("ChapterName") or f"{name} ({i})")[:160]
+            l = Lesson(slug=_slugify(title), title=title, track=form.track.data, level=int(form.level.data),
+                       minutes=15, summary=name[:300] or None, body=None,
+                       fen=(h.get("FEN") or lichess.START_FEN)[:100], solution=None,
+                       published=True, created_by_id=current_user.id)
+            db.session.add(l)
+            db.session.flush()
+            orient = (h.get("Orientation") or "white").lower()
+            db.session.add(LessonGame(lesson_id=l.id, pgn=ch["pgn"], study_name=name[:200] or None,
+                                      source_url=source, orientation="black" if orient == "black" else "white",
+                                      your_turn="[]"))
+            imported += 1
+        log_event(current_user, "imported Lichess study", study_name[:80])
+        db.session.commit()
+        flash(f'Imported {imported} lesson{"" if imported == 1 else "s"} from "{study_name}".', "success")
+        return redirect(url_for("coaching.library", track=form.track.data))
+    return render_template("coaching/lesson_import.html", form=form)
+
+
+def _json_body():
+    data = request.get_json(silent=True) or {}
+    try:
+        return data, int(data.get("ply"))
+    except (TypeError, ValueError):
+        abort(400)
+
+
+@bp.route("/app/library/<slug>/turns", methods=["POST"])
+@roles_required("coach")
+def lesson_turns(slug):
+    """Coach marks or unmarks a "Your turn" move. Body: {"ply": n, "on": bool}."""
+    l = Lesson.query.filter_by(slug=slug).first_or_404()
+    if not l.game or not (current_user.is_admin or l.created_by_id == current_user.id):
+        abort(403)
+    data, ply = _json_body()
+    if ply < 0 or ply > 1000:
+        abort(400)
+    turns = set(l.game.turns)
+    if data.get("on"):
+        turns.add(ply)
+    else:
+        turns.discard(ply)
+    l.game.set_turns(turns)
+    db.session.commit()
+    return jsonify(turns=l.game.turns)
+
+
+@bp.route("/app/library/<slug>/found", methods=["POST"])
+@login_required
+def lesson_found(slug):
+    """A learner found a "Your turn" move. Body: {"ply": n}."""
+    l = Lesson.query.filter_by(slug=slug).first_or_404()
+    if not l.game or not current_user.is_learner:
+        abort(403)
+    _, ply = _json_body()
+    if ply not in l.game.turns:
+        abort(400)
+    prog = LessonProgress.query.filter_by(lesson_id=l.id, user_id=current_user.id).first()
+    if not prog:
+        prog = LessonProgress(lesson_id=l.id, user_id=current_user.id, found="[]")
+        db.session.add(prog)
+    prog.add(ply)
+    db.session.commit()
+    return jsonify(found=prog.found_list)
 
 
 # ================================================================== hours ===
