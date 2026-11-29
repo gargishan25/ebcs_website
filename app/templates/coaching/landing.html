@@ -105,27 +105,40 @@
   </section>
 </div>
 <script>
-/* Count-up: each stat rolls from 0 to its real value when it scrolls into view.
-   The real number is already in the HTML, so without JavaScript (or with
-   "reduce motion" turned on) visitors simply see the final figures. */
+/* Spinning-reel effect: each stat's digits whir in a blur, then snap to the
+   real value. Only the digit places of the real number spin (5 spins one
+   digit, 37 spins two), so no inflated number is ever shown. The real number
+   is in the HTML already: without JavaScript, or with "reduce motion" on,
+   visitors just see the final figures. */
 (function () {
   var els = document.querySelectorAll("[data-count]");
   if (!els.length || !("IntersectionObserver" in window)) return;
   if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  function randDigits(n) {
+    var out = "";
+    for (var i = 0; i < n; i++) out += Math.floor(Math.random() * 10);
+    return out;
+  }
   function run(el) {
-    var target = parseInt(el.getAttribute("data-count"), 10) || 0;
-    if (target <= 0) return;
-    el.style.display = "inline-block";
-    el.style.minWidth = el.offsetWidth + "px";   // no jiggle as digits grow
-    var start = null, dur = Math.min(1800, 900 + target * 15);
+    var finalText = el.getAttribute("data-count");
+    var places = finalText.length;
+    var dur = 1100, start = null, last = 0;
+    el.style.transition = "filter .15s, transform .15s";
+    el.style.filter = "blur(1.2px)";
     function step(t) {
       if (start === null) start = t;
-      var p = Math.min(1, (t - start) / dur);
-      var eased = 1 - Math.pow(1 - p, 3);          // fast start, gentle finish
-      el.textContent = Math.round(target * eased);
-      if (p < 1) requestAnimationFrame(step); else el.textContent = target;
+      var p = (t - start) / dur;
+      if (p >= 1) {                                   // sudden stop
+        el.textContent = finalText;
+        el.style.filter = "none";
+        el.style.transform = "scale(1.12)";
+        setTimeout(function () { el.style.transform = "none"; }, 160);
+        return;
+      }
+      var gap = 28 + 90 * Math.pow(p, 6);            // very fast, brakes hard at the end
+      if (t - last >= gap) { el.textContent = randDigits(places); last = t; }
+      requestAnimationFrame(step);
     }
-    el.textContent = "0";
     requestAnimationFrame(step);
   }
   var io = new IntersectionObserver(function (entries) {

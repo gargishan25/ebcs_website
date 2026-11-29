@@ -661,6 +661,15 @@ def settings():
         db.session.commit()
         flash("Saved.", "success")
         return redirect(url_for("coaching.settings"))
+    if request.method == "POST" and request.form.get("action") == "name" and current_user.is_admin:
+        # admins only; coaches and learners email EBCS to change theirs
+        name = (request.form.get("name") or "").strip()[:120]
+        if name:
+            current_user.name = name
+            log_event(current_user, "changed name", name)
+            db.session.commit()
+            flash("Name updated.", "success")
+        return redirect(url_for("coaching.settings"))
     if request.method == "POST" and request.form.get("action") == "password":
         # CSRF is already enforced app-wide by CSRFProtect.
         cur, new = request.form.get("current", ""), request.form.get("new", "")

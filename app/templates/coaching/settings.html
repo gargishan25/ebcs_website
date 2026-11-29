@@ -22,6 +22,17 @@
   </div>
 
   <div class="stack">
+    {% if current_user.is_admin %}
+    <form class="card" method="POST">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="name">
+      <div class="card-h"><h2>Name</h2></div>
+      <div class="card-b">
+        <div class="f"><label for="name">Full name</label><input type="text" id="name" name="name" value="{{ current_user.name }}" maxlength="120" required></div>
+      </div>
+      <div class="card-f"><button class="btn" type="submit">Save</button></div>
+    </form>
+    {% endif %}
     <form class="card" method="POST">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="action" value="password">
