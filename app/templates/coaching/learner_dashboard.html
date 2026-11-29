@@ -107,12 +107,13 @@
       <ul class="list">
         {% for a in homework %}
         <li>
-          <form method="POST" action="{{ url_for('coaching.assignment_toggle', assignment_id=a.id) }}">
+          <form method="POST" action="{{ a.toggle_url }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button class="btn btn-sm" title="Mark done" style="width:26px;padding:0;justify-content:center"></button>
           </form>
-          <a class="grow" href="{{ url_for('coaching.lesson', slug=a.lesson.slug) }}">
-            <div class="strong">{{ a.lesson.title }}</div>
+          <a class="grow" href="{{ a.href }}">
+            <div class="strong">{{ a.title }}</div>
+            {% if a.progress_text %}<div class="small muted">{{ a.progress_text }}</div>{% endif %}
             {% if a.note %}<div class="small muted">{{ a.note }}</div>{% endif %}
           </a>
           <span class="meta">{% if a.due_on %}due {{ a.due_on.strftime("%b %-d") }}{% endif %}</span>
@@ -120,11 +121,11 @@
         {% endfor %}
         {% for a in done_homework %}
         <li>
-          <form method="POST" action="{{ url_for('coaching.assignment_toggle', assignment_id=a.id) }}">
+          <form method="POST" action="{{ a.toggle_url }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button class="btn btn-sm btn-primary" title="Mark not done" style="width:26px;padding:0;justify-content:center">{{ ui.icon("check") }}</button>
           </form>
-          <a class="grow muted" href="{{ url_for('coaching.lesson', slug=a.lesson.slug) }}" style="text-decoration:line-through">{{ a.lesson.title }}</a>
+          <a class="grow muted" href="{{ a.href }}" style="text-decoration:line-through">{{ a.title }}</a>
         </li>
         {% endfor %}
       </ul>

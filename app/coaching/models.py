@@ -237,6 +237,12 @@ class Pairing(db.Model):
     assignments = db.relationship("Assignment", back_populates="pairing", cascade="all, delete-orphan")
 
     @property
+    def homework_items(self):
+        """Lesson and study assignments together, oldest first."""
+        items = list(self.assignments) + list(getattr(self, "set_assignments", None) or [])
+        return sorted(items, key=lambda a: a.assigned_at or _now())
+
+    @property
     def detail(self):
         try:
             return json.loads(self.score_detail or "{}")
@@ -332,6 +338,7 @@ class SkillAssessment(db.Model):
 # --------------------------------------------------------------- library ---
 class Lesson(db.Model):
     __tablename__ = "cp_lesson"
+    kind = "lesson"  # vs LessonSet.kind, for templates
 
     id = db.Column(db.Integer, primary_key=True)
     slug = db.Column(db.String(80), unique=True, nullable=False)
@@ -361,6 +368,24 @@ class Assignment(db.Model):
 
     pairing = db.relationship("Pairing", back_populates="assignments")
     lesson = db.relationship("Lesson")
+
+    @property
+    def title(self):
+        return self.lesson.title
+
+    @property
+    def href(self):
+        from flask import url_for
+
+        return url_for("coaching.lesson", slug=self.lesson.slug)
+
+    @property
+    def toggle_url(self):
+        from flask import url_for
+
+        return url_for("coaching.assignment_toggle", assignment_id=self.id)
+
+    progress_text = None
 
 
 # ---------------------------------------------------------------- hours ---
@@ -488,3 +513,96 @@ class LessonProgress(db.Model):
     def add(self, ply):
         self.found = json.dumps(sorted(set(self.found_list) | {int(ply)}))
         self.updated_at = _now()
+
+
+class LessonSet(db.Model):
+    """A group of lessons, e.g. every chapter of one imported Lichess study."""
+
+    __tablename__ = "cp_lesson_set"
+    kind = "set"
+
+    id = db.Column(db.Integer, primary_key=True)
+    title = db.Column(db.String(200), nullable=False)
+    source_url = db.Column(db.String(300), index=True)
+    published = db.Column(db.Boolean, default=False)
+    created_by_id = db.Column(db.Integer, db.ForeignKey("cp_user.id"))
+    created_at = db.Column(db.DateTime, default=_now)
+
+    items = db.relationship("LessonSetItem", order_by="LessonSetItem.position", cascade="all, delete-orphan",
+                            back_populates="set")
+
+    @property
+    def lessons(self):
+        return [i.lesson for i in self.items if i.lesson]
+
+    @property
+    def first(self):
+        ls = self.lessons
+        return ls[0] if ls else None
+
+
+class LessonSetItem(db.Model):
+    __tablename__ = "cp_lesson_set_item"
+
+    id = db.Column(db.Integer, primary_key=True)
+    set_id = db.Column(db.Integer, db.ForeignKey("cp_lesson_set.id"), nullable=False, index=True)
+    lesson_id = db.Column(db.Integer, db.ForeignKey("cp_lesson.id"), nullable=False, unique=True)
+    position = db.Column(db.Integer, default=0)
+
+    set = db.relationship("LessonSet", back_populates="items")
+    lesson = db.relationship("Lesson", backref=db.backref("set_item", uselist=False))
+
+
+class SetAssignment(db.Model):
+    """A whole study assigned as one homework item."""
+
+    __tablename__ = "cp_set_assignment"
+
+    id = db.Column(db.Integer, primary_key=True)
+    pairing_id = db.Column(db.Integer, db.ForeignKey("cp_pairing.id"), nullable=False, index=True)
+    set_id = db.Column(db.Integer, db.ForeignKey("cp_lesson_set.id"), nullable=False)
+    note = db.Column(db.String(300))
+    due_on = db.Column(db.Date)
+    assigned_at = db.Column(db.DateTime, default=_now)
+    completed_at = db.Column(db.DateTime)
+
+    pairing = db.relationship("Pairing", backref=db.backref("set_assignments", cascade="all, delete-orphan"))
+    set = db.relationship("LessonSet")
+
+    # same shape as Assignment so homework lists can show both
+    @property
+    def title(self):
+        return self.set.title
+
+    @property
+    def href(self):
+        from flask import url_for
+
+        return url_for("coaching.lesson_set", set_id=self.set_id)
+
+    @property
+    def toggle_url(self):
+        from flask import url_for
+
+        return url_for("coaching.set_assignment_toggle", assignment_id=self.id)
+
+    @property
+    def progress_text(self):
+        done, total = set_progress(self.set, self.pairing.learner_id)
+        return f"{done} of {total} chapters done"
+
+
+def chapter_done(lesson, prog):
+    """A chapter is done once every "Your turn" move is found (or, with none, once opened)."""
+    if prog is None:
+        return False
+    turns = lesson.game.turns if lesson.game else []
+    return set(turns) <= set(prog.found_list)
+
+
+def set_progress(lesson_set, user_id):
+    lessons = lesson_set.lessons
+    ids = [l.id for l in lessons]
+    progs = {p.lesson_id: p for p in LessonProgress.query.filter(LessonProgress.user_id == user_id,
+                                                                  LessonProgress.lesson_id.in_(ids or [0]))}
+    return sum(1 for l in lessons if chapter_done(l, progs.get(l.id))), len(lessons)

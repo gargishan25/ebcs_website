@@ -83,13 +83,13 @@
     {% if pairing %}
     <div class="card">
       <div class="card-h"><h2>Homework</h2></div>
-      {% if pairing.assignments %}
+      {% if pairing.homework_items %}
       <ul class="list small">
-        {% for a in pairing.assignments|sort(attribute="assigned_at", reverse=True) %}
+        {% for a in pairing.homework_items|reverse %}
         <li>
           {% if a.completed_at %}<span class="pill pill-green no-dot">Done</span>{% else %}<span class="pill pill-blue no-dot">Open</span>{% endif %}
-          <a class="grow" href="{{ url_for('coaching.lesson', slug=a.lesson.slug) }}">{{ a.lesson.title }}</a>
-          {% set gp = game_progress.get(a.lesson_id) %}{% if gp %}<span class="meta">Found {{ gp[0] }} of {{ gp[1] }} moves</span>{% endif %}
+          <a class="grow" href="{{ a.href }}">{{ a.title }}</a>
+          {% if a.progress_text %}<span class="meta">{{ a.progress_text }}</span>{% else %}{% set gp = game_progress.get(a.lesson_id) %}{% if gp %}<span class="meta">Found {{ gp[0] }} of {{ gp[1] }} moves</span>{% endif %}{% endif %}
           <span class="meta">{{ a.due_on.strftime("%b %-d") if a.due_on else a.assigned_at|rel }}</span>
         </li>
         {% endfor %}

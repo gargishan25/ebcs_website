@@ -1,0 +1,53 @@
+{% extends "coaching/shell.html" %}
+{% import "coaching/_ui.html" as ui with context %}
+{% set active_nav = "coaching.library" %}
+{% block title %}{{ st.title }}{% endblock %}
+{% block crumbs %}<a href="{{ url_for('coaching.library') }}">Library</a><span class="sep">/</span><b>{{ st.title }}</b>{% endblock %}
+{% block content %}
+<div class="cx-head">
+  <div>
+    <div class="row small muted" style="margin-bottom:6px"><span>{{ st.items|length }} chapters</span>{% if not st.published %}<span class="pill pill-amber">Draft</span>{% endif %}{% if current_user.is_learner and chapters %}<span>{{ done }} of {{ chapters|length }} chapters done</span>{% endif %}</div>
+    <h1>{{ st.title }}</h1>
+    {% if st.source_url %}<div class="sub">From the Lichess study: <a href="{{ st.source_url }}" target="_blank" rel="noopener">{{ st.title }}</a></div>{% endif %}
+  </div>
+  {% if manage %}
+  <div class="actions">
+    <form method="POST" action="{{ url_for('coaching.lesson_set_publish', set_id=st.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="on" value="{{ '0' if st.published else '1' }}">
+      <button class="btn {{ '' if st.published else 'btn-primary' }}" type="submit">{{ "Unpublish all chapters" if st.published else "Publish all chapters" }}</button>
+    </form>
+    <form method="POST" action="{{ url_for('coaching.lesson_set_puzzle', set_id=st.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn" type="submit">Turn every chapter into a puzzle</button>
+    </form>
+    <form method="POST" action="{{ url_for('coaching.lesson_set_delete', set_id=st.id) }}" data-confirm="Delete this study and all {{ st.items|length }} chapters? Anyone it's assigned to will lose it from their homework. This can't be undone.">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-danger" type="submit">Delete study</button>
+    </form>
+  </div>
+  {% endif %}
+</div>
+
+<div class="card">
+  <ul class="list list-hover">
+    {% for l in chapters %}
+    <li>
+      <a class="cover" href="{{ url_for('coaching.lesson', slug=l.slug) }}">
+        <span class="muted mono" style="min-width:28px">{{ loop.index }}</span>
+        <span class="grow">{{ l.title }}</span>
+        <span class="meta">
+          {% if current_user.is_learner %}
+            {% set pr = progress.get(l.id) %}
+            {% if pr and pr.done %}<span class="pill pill-green">Done</span>
+            {% elif pr and pr.total %}Found {{ pr.found }} of {{ pr.total }} moves{% endif %}
+          {% elif not l.published %}<span class="pill pill-amber">Draft</span>{% endif %}
+        </span>
+      </a>
+    </li>
+    {% else %}
+    <li>{{ ui.empty("No lessons here yet") }}</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endblock %}

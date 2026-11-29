@@ -137,3 +137,12 @@ def bootstrap(app):
 
         db.session.rollback()
         app.logger.warning("coaching bootstrap skipped: %s", exc)
+    try:
+        from .lichess import group_imported_studies
+
+        group_imported_studies()
+    except Exception as exc:  # grouping is a convenience, never block startup
+        from ..models import db
+
+        db.session.rollback()
+        app.logger.warning("study grouping skipped: %s", exc)

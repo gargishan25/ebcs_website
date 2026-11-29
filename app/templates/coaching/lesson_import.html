@@ -11,6 +11,7 @@
     <div class="card-b">
       {{ ui.field(form.link, placeholder="https://lichess.org/study/...") }}
       <div class="f-row">{{ ui.field(form.track) }}{{ ui.field(form.level) }}</div>
+      <div class="f"><label class="check">{{ form.auto_puzzle() }} <span>{{ form.auto_puzzle.label.text }}</span></label></div>
     </div>
     <div class="card-f row"><button class="btn btn-primary" type="submit">Import</button><a class="btn btn-ghost" href="{{ url_for('coaching.library') }}">Cancel</a></div>
   </div>

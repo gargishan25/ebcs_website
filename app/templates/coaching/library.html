@@ -10,6 +10,10 @@
       {% for k, label in tracks %}<a href="{{ url_for('coaching.library', track=k) }}" class="{% if track == k %}on{% endif %}">{{ label }}</a>{% endfor %}
     </div>
     {% if current_user.is_admin or (current_user.is_coach and current_user.coach and current_user.coach.status == "approved") %}
+      <form id="bulk-del" method="POST" action="{{ url_for('coaching.library_delete') }}" hidden>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-danger" type="submit"></button>
+      </form>
       <a class="btn" href="{{ url_for('coaching.lesson_import') }}">{{ ui.icon("plus") }} Import Lichess Study</a>
       <a class="btn btn-primary" href="{{ url_for('coaching.lesson_edit') }}">{{ ui.icon("plus") }} New lesson</a>
     {% endif %}
@@ -20,23 +24,61 @@
   <div class="row-between" style="margin:{{ '0' if loop.first else '26px' }} 0 10px"><h2 style="font-size:15px">{{ label }}</h2><span class="small muted">{{ grouped[k]|length }}</span></div>
   <div class="lessons">
     {% for l in grouped[k] %}
-    <a class="lesson-card" href="{{ url_for('coaching.lesson', slug=l.slug) }}">
-      {% if l.fen %}<div data-board-mini data-fen="{{ l.fen }}"></div>{% endif %}
-      <div class="row-between"><span class="eyebrow">{{ label }}</span>{{ ui.level_bars(l.level) }}</div>
-      <h3>{{ l.title }}</h3>
-      <p>{{ l.summary }}</p>
-      <div class="foot">
-        <span>{{ l.minutes }} min</span>
-        {% if l.solution %}<span>· puzzle</span>{% endif %}
-        {% if not l.published %}<span class="pill pill-amber">Draft</span>{% endif %}
-        {% set a = assigned.get(l.id) %}
-        {% if a %}<span style="margin-left:auto">{% if a.completed_at %}<span class="pill pill-green">Done</span>{% else %}<span class="pill pill-blue">Assigned</span>{% endif %}</span>{% endif %}
-      </div>
-    </a>
+    <div class="lesson-item">
+    {% if l.kind == "set" %}
+      {% set first = l.first %}
+      <a class="lesson-card lesson-set" href="{{ url_for('coaching.lesson_set', set_id=l.id) }}">
+        {% if first and first.fen %}<div data-board-mini data-fen="{{ first.fen }}"></div>{% endif %}
+        <div class="row-between"><span class="eyebrow">{{ label }}</span>{{ ui.level_bars(first.level) }}</div>
+        <h3>{{ l.title }}</h3>
+        <div class="foot">
+          <span>{{ l.items|length }} chapters</span>
+          {% if not l.published %}<span class="pill pill-amber">Draft</span>{% endif %}
+          {% set sa = set_assigned.get(l.id) %}
+          {% if sa %}<span style="margin-left:auto">{% if sa.completed_at %}<span class="pill pill-green">Done</span>{% else %}<span class="pill pill-blue">Assigned</span>{% endif %}</span>{% endif %}
+        </div>
+      </a>
+      {% if can_manage(l) %}<input class="pick" type="checkbox" name="set" value="{{ l.id }}" form="bulk-del">{% endif %}
+    {% else %}
+      <a class="lesson-card" href="{{ url_for('coaching.lesson', slug=l.slug) }}">
+        {% if l.fen %}<div data-board-mini data-fen="{{ l.fen }}"></div>{% endif %}
+        <div class="row-between"><span class="eyebrow">{{ label }}</span>{{ ui.level_bars(l.level) }}</div>
+        <h3>{{ l.title }}</h3>
+        <p>{{ l.summary or "" }}</p>
+        <div class="foot">
+          <span>{{ l.minutes }} min</span>
+          {% if l.solution %}<span>· puzzle</span>{% endif %}
+          {% if not l.published %}<span class="pill pill-amber">Draft</span>{% endif %}
+          {% set a = assigned.get(l.id) %}
+          {% if a %}<span style="margin-left:auto">{% if a.completed_at %}<span class="pill pill-green">Done</span>{% else %}<span class="pill pill-blue">Assigned</span>{% endif %}</span>{% endif %}
+        </div>
+      </a>
+      {% if can_manage(l) %}<input class="pick" type="checkbox" name="lesson" value="{{ l.id }}" form="bulk-del">{% endif %}
+    {% endif %}
+    </div>
     {% endfor %}
   </div>
 {% else %}
   <div class="card">{{ ui.empty("No lessons here yet") }}</div>
 {% endfor %}
 {% endblock %}
-{% block scripts %}<script type="module" src="{{ url_for('static', filename='coaching/board.js') }}"></script>{% endblock %}
+{% block scripts %}
+<script type="module" src="{{ url_for('static', filename='coaching/board.js') }}"></script>
+<script>
+(() => {
+  const form = document.getElementById("bulk-del");
+  if (!form) return;
+  const button = form.querySelector("button");
+  const update = () => {
+    const n = document.querySelectorAll('input.pick:checked').length;
+    form.hidden = n === 0;
+    button.textContent = `Delete selected (${n})`;
+    form.setAttribute("data-confirm", n === 1
+      ? "Delete 1 lesson? Anyone it's assigned to will lose it from their homework. This can't be undone."
+      : `Delete ${n} lessons? Anyone they're assigned to will lose them from their homework. This can't be undone.`);
+  };
+  document.addEventListener("change", (e) => { if (e.target.matches && e.target.matches("input.pick")) update(); });
+  update();
+})();
+</script>
+{% endblock %}

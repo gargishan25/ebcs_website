@@ -12,8 +12,8 @@ from .catalog import DAYS, HOURS, SKILLS, SKILL_LABELS, TRACKS
 from .forms import (AssignForm, AvailabilityForm, FeedbackForm, HourForm, LessonForm, MessageForm,
                     ReportForm, SessionForm, StudyImportForm)
 from . import lichess
-from .models import (Assignment, HourEntry, Lesson, LessonGame, LessonProgress, Message, Pairing,
-                     Session as CSession, SkillAssessment, User, log_event)
+from .models import (Assignment, HourEntry, Lesson, LessonGame, LessonProgress, LessonSet, LessonSetItem, Message,
+                     Pairing, Session as CSession, SetAssignment, SkillAssessment, User, chapter_done, log_event)
 from .util import (bars_svg, fmt_dt, local_now, local_to_utc, radar_svg, ring_svg, roles_required,
                    to_local)
 
@@ -121,8 +121,8 @@ def _learner_dashboard():
     ctx.update(
         next_session=pairing.next_session(),
         upcoming=[s for s in pairing.sessions if s.is_upcoming][:4],
-        homework=[a for a in pairing.assignments if not a.completed_at],
-        done_homework=[a for a in pairing.assignments if a.completed_at][-5:],
+        homework=[a for a in pairing.homework_items if not a.completed_at],
+        done_homework=[a for a in pairing.homework_items if a.completed_at][-5:],
         reports=list(reversed(completed))[:3],
         need_feedback=[s for s in completed if not s.learner_rating][-2:],
         total_sessions=len(completed),
@@ -165,7 +165,7 @@ def _coach_dashboard():
         roster.append({"p": p, "next": nxt, "done": len(p.completed_sessions),
                        "avg": round(sum(snap.values()) / len(snap), 1) if snap else None,
                        "unread": unread.get(p.id, 0),
-                       "open_hw": sum(1 for a in p.assignments if not a.completed_at)})
+                       "open_hw": sum(1 for a in p.homework_items if not a.completed_at)})
         if not nxt:
             attention.append({"kind": "schedule", "text": f"No session booked with {p.learner.name}",
                               "meta": "", "href": url_for("coaching.session_new", pairing=p.id)})
@@ -470,8 +470,7 @@ def learner_file(user_id):
     history = (SkillAssessment.query.filter_by(learner_id=user_id)
                .order_by(SkillAssessment.created_at.desc()).limit(30).all())
     assign_form = AssignForm()
-    assign_form.lesson.choices = [(l.id, f"{l.title}") for l in
-                                  Lesson.query.filter_by(published=True).order_by(Lesson.track, Lesson.level).all()]
+    assign_form.lesson.choices = _assign_choices()
     sessions = sorted([s for pr in learner.learner_pairings for s in pr.sessions],
                       key=lambda s: s.starts_at, reverse=True)
     game_progress = {}
@@ -521,16 +520,41 @@ def assign_lesson(pairing_id):
     if p.coach_id != current_user.id and not current_user.is_admin:
         abort(403)
     form = AssignForm()
-    form.lesson.choices = [(l.id, l.title) for l in Lesson.query.filter_by(published=True).all()]
+    form.lesson.choices = _assign_choices()
     if form.validate_on_submit():
-        db.session.add(Assignment(pairing=p, lesson_id=form.lesson.data, due_on=form.due_on.data,
-                                  note=form.note.data))
+        if form.lesson.data < 0:  # a whole study (negative id = set id)
+            db.session.add(SetAssignment(pairing=p, set_id=-form.lesson.data, due_on=form.due_on.data,
+                                         note=form.note.data))
+        else:
+            db.session.add(Assignment(pairing=p, lesson_id=form.lesson.data, due_on=form.due_on.data,
+                                      note=form.note.data))
         log_event(current_user, "assigned lesson", p.learner.name)
         db.session.commit()
         flash("Lesson assigned.", "success")
     else:
         flash("Couldn't assign that lesson.", "error")
     return redirect(url_for("coaching.learner_file", user_id=p.learner_id))
+
+
+def _assign_choices():
+    """Published studies (as one item, negative id) then published lessons that aren't in a study."""
+    in_sets = {i.lesson_id for i in LessonSetItem.query.all()}
+    out = [(-st.id, f"{st.title} ({len(st.items)} chapters)")
+           for st in LessonSet.query.filter_by(published=True).order_by(LessonSet.title).all() if st.items]
+    out += [(l.id, l.title) for l in Lesson.query.filter_by(published=True).order_by(Lesson.track, Lesson.level).all()
+            if l.id not in in_sets]
+    return out
+
+
+@bp.route("/app/set-assignments/<int:assignment_id>/toggle", methods=["POST"])
+@login_required
+def set_assignment_toggle(assignment_id):
+    a = db.session.get(SetAssignment, assignment_id) or abort(404)
+    if not a.pairing.involves(current_user):
+        abort(404)
+    a.completed_at = None if a.completed_at else datetime.utcnow()
+    db.session.commit()
+    return redirect(request.referrer or url_for("coaching.app_home"))
 
 
 @bp.route("/app/assignments/<int:assignment_id>/toggle", methods=["POST"])
@@ -545,33 +569,205 @@ def assignment_toggle(assignment_id):
 
 
 # ================================================================ library ===
+def _staff():
+    return current_user.is_coach or current_user.is_admin
+
+
+def _can_manage(obj):
+    return current_user.is_admin or obj.created_by_id == current_user.id
+
+
+def _assigned_set_ids(user):
+    return {sa.set_id for p in user.learner_pairings for sa in (p.set_assignments or [])}
+
+
+def _assigned_ids(user):
+    """Lessons a learner may open: assigned directly, or a chapter of an assigned study."""
+    ids = {a.lesson_id for p in user.learner_pairings for a in p.assignments}
+    for p in user.learner_pairings:
+        for sa in p.set_assignments or []:
+            ids.update(i.lesson_id for i in sa.set.items)
+    return ids
+
+
 @bp.route("/app/library")
 @login_required
 def library():
     track = request.args.get("track")
+    staff = _staff()
     q = Lesson.query
-    if not (current_user.is_coach or current_user.is_admin):
+    if not staff:
         q = q.filter_by(published=True)
+    if current_user.is_learner:  # learners only see their own homework
+        q = q.filter(Lesson.id.in_(_assigned_ids(current_user) or [0]))
     if track:
         q = q.filter_by(track=track)
-    lessons = q.order_by(Lesson.level, Lesson.title).all()
+    in_sets = {i.lesson_id for i in LessonSetItem.query.all()}
+    lessons = [l for l in q.order_by(Lesson.level, Lesson.title).all() if l.id not in in_sets]
+    sq = LessonSet.query
+    if not staff:
+        sq = sq.filter_by(published=True)
+    if current_user.is_learner:
+        sq = sq.filter(LessonSet.id.in_(_assigned_set_ids(current_user) or [0]))
+    sets = [st for st in sq.order_by(LessonSet.title).all() if st.first and (not track or st.first.track == track)]
     grouped = defaultdict(list)
+    for st in sets:
+        grouped[st.first.track].append(st)
     for l in lessons:
         grouped[l.track].append(l)
-    assigned = {}
+    assigned, set_assigned = {}, {}
     if current_user.is_learner:
         for p in current_user.learner_pairings:
             for a in p.assignments:
                 assigned[a.lesson_id] = a
+            for sa in p.set_assignments or []:
+                set_assigned[sa.set_id] = sa
     return render_template("coaching/library.html", grouped=grouped, tracks=TRACKS, track=track,
-                           assigned=assigned, count=len(lessons))
+                           assigned=assigned, set_assigned=set_assigned, count=len(lessons) + len(sets),
+                           can_manage=_can_manage if staff else (lambda o: False))
+
+
+@bp.route("/app/library/set/<int:set_id>")
+@login_required
+def lesson_set(set_id):
+    st = db.session.get(LessonSet, set_id) or abort(404)
+    staff = _staff()
+    if not staff and (not st.published or (current_user.is_learner and st.id not in _assigned_set_ids(current_user))):
+        abort(404)
+    chapters = [l for l in st.lessons if staff or l.published]
+    progress = {}
+    if current_user.is_learner:
+        progs = {p.lesson_id: p for p in LessonProgress.query.filter(
+            LessonProgress.user_id == current_user.id,
+            LessonProgress.lesson_id.in_([l.id for l in chapters] or [0]))}
+        for l in chapters:
+            pr = progs.get(l.id)
+            turns = l.game.turns if l.game else []
+            progress[l.id] = {"done": chapter_done(l, pr),
+                              "found": len(set(pr.found_list) & set(turns)) if pr else 0, "total": len(turns)}
+    done = sum(1 for v in progress.values() if v["done"])
+    return render_template("coaching/lesson_set.html", st=st, chapters=chapters, progress=progress, done=done,
+                           manage=staff and _can_manage(st))
+
+
+def _manage_set_or_403(set_id):
+    st = db.session.get(LessonSet, set_id) or abort(404)
+    if not _staff() or not _can_manage(st):
+        abort(403)
+    return st
+
+
+@bp.route("/app/library/set/<int:set_id>/publish", methods=["POST"])
+@roles_required("coach")
+def lesson_set_publish(set_id):
+    st = _manage_set_or_403(set_id)
+    on = request.form.get("on") == "1"
+    st.published = on
+    for l in st.lessons:
+        l.published = on
+    db.session.commit()
+    return redirect(url_for("coaching.lesson_set", set_id=st.id))
+
+
+@bp.route("/app/library/set/<int:set_id>/puzzle", methods=["POST"])
+@roles_required("coach")
+def lesson_set_puzzle(set_id):
+    st = _manage_set_or_403(set_id)
+    for l in st.lessons:
+        if l.game:
+            l.game.set_turns(lichess.bottom_side_turns(l.game.pgn, l.game.orientation))
+    db.session.commit()
+    return redirect(url_for("coaching.lesson_set", set_id=st.id))
+
+
+def _delete_lessons(lessons):
+    """Delete lessons plus their homework entries, progress, game and study membership."""
+    ids = [l.id for l in lessons]
+    if not ids:
+        return
+    Assignment.query.filter(Assignment.lesson_id.in_(ids)).delete(synchronize_session=False)
+    LessonProgress.query.filter(LessonProgress.lesson_id.in_(ids)).delete(synchronize_session=False)
+    LessonGame.query.filter(LessonGame.lesson_id.in_(ids)).delete(synchronize_session=False)
+    LessonSetItem.query.filter(LessonSetItem.lesson_id.in_(ids)).delete(synchronize_session=False)
+    Lesson.query.filter(Lesson.id.in_(ids)).delete(synchronize_session=False)
+    db.session.flush()
+    db.session.expire_all()
+    for st in LessonSet.query.all():  # a study with no chapters left goes too
+        if not st.items:
+            _delete_set_row(st)
+
+
+def _delete_set_row(st):
+    SetAssignment.query.filter_by(set_id=st.id).delete(synchronize_session=False)
+    LessonSetItem.query.filter_by(set_id=st.id).delete(synchronize_session=False)
+    LessonSet.query.filter_by(id=st.id).delete(synchronize_session=False)
+    db.session.flush()
+
+
+def _delete_set(st):
+    ids = [l.id for l in st.lessons]
+    _delete_set_row(st)
+    db.session.expire_all()
+    _delete_lessons(Lesson.query.filter(Lesson.id.in_(ids or [0])).all())
+
+
+@bp.route("/app/library/set/<int:set_id>/delete", methods=["POST"])
+@roles_required("coach")
+def lesson_set_delete(set_id):
+    st = _manage_set_or_403(set_id)
+    title = st.title
+    _delete_set(st)
+    log_event(current_user, "deleted study", title[:80])
+    db.session.commit()
+    flash("Study deleted.", "success")
+    return redirect(url_for("coaching.library"))
+
+
+@bp.route("/app/library/<slug>/delete", methods=["POST"])
+@roles_required("coach")
+def lesson_delete(slug):
+    l = Lesson.query.filter_by(slug=slug).first_or_404()
+    if not _can_manage(l):
+        abort(403)
+    set_id = l.set_item.set_id if l.set_item else None
+    log_event(current_user, "deleted lesson", l.title[:80])
+    _delete_lessons([l])
+    db.session.commit()
+    flash("Lesson deleted.", "success")
+    if set_id and db.session.get(LessonSet, set_id):
+        return redirect(url_for("coaching.lesson_set", set_id=set_id))
+    return redirect(url_for("coaching.library"))
+
+
+@bp.route("/app/library/delete", methods=["POST"])
+@roles_required("coach")
+def library_delete():
+    n = 0
+    for sid in request.form.getlist("set", type=int):
+        st = db.session.get(LessonSet, sid)
+        if st and _can_manage(st):
+            _delete_set(st)
+            n += 1
+    for lid in request.form.getlist("lesson", type=int):
+        l = db.session.get(Lesson, lid)
+        if l and _can_manage(l):
+            _delete_lessons([l])
+            n += 1
+    if n:
+        log_event(current_user, "deleted lessons", str(n))
+    db.session.commit()
+    flash(f'{n} lesson{"" if n == 1 else "s"} deleted.', "success")
+    return redirect(request.referrer or url_for("coaching.library"))
 
 
 @bp.route("/app/library/<slug>")
 @login_required
 def lesson(slug):
     l = Lesson.query.filter_by(slug=slug).first_or_404()
-    if not l.published and not (current_user.is_coach or current_user.is_admin):
+    staff = _staff()
+    if not l.published and not staff:
+        abort(404)
+    if current_user.is_learner and l.id not in _assigned_ids(current_user):
         abort(404)
     assignment = None
     if current_user.is_learner:
@@ -579,27 +775,48 @@ def lesson(slug):
             for a in p.assignments:
                 if a.lesson_id == l.id and not a.completed_at:
                     assignment = a
-    siblings = Lesson.query.filter_by(track=l.track, published=True).order_by(Lesson.level, Lesson.title).all()
+
+    lset = l.set_item.set if l.set_item else None
+    prev_l = next_l = None
+    if lset:
+        chain = [x for x in lset.lessons if staff or x.published]
+        if l in chain:
+            i = chain.index(l)
+            prev_l = chain[i - 1] if i > 0 else None
+            next_l = chain[i + 1] if i + 1 < len(chain) else None
+        siblings = []
+    else:
+        siblings = Lesson.query.filter_by(track=l.track, published=True).order_by(Lesson.level, Lesson.title).all()
+        if current_user.is_learner:
+            mine = _assigned_ids(current_user)
+            siblings = [x for x in siblings if x.id in mine]
+
+    preview = bool(request.args.get("preview")) and staff and bool(l.game)
     game_cfg = None
     if l.game:
         found = []
         if current_user.is_learner:
             prog = LessonProgress.query.filter_by(lesson_id=l.id, user_id=current_user.id).first()
-            found = prog.found_list if prog else []
+            if not prog:  # opening a chapter counts as progress when it has no puzzles
+                prog = LessonProgress(lesson_id=l.id, user_id=current_user.id, found="[]")
+                db.session.add(prog)
+                db.session.commit()
+            found = prog.found_list
         game_cfg = {
             "pgn": l.game.pgn,
             "orientation": l.game.orientation or "white",
             "turns": l.game.turns,
             "found": found,
-            "canEdit": bool(current_user.is_admin or l.created_by_id == current_user.id),
-            "isLearner": bool(current_user.is_learner),
+            "canEdit": bool(_can_manage(l)) and not preview,
+            "isLearner": bool(current_user.is_learner) or preview,
             "turnsUrl": url_for("coaching.lesson_turns", slug=l.slug),
-            "foundUrl": url_for("coaching.lesson_found", slug=l.slug),
+            "foundUrl": "" if preview else url_for("coaching.lesson_found", slug=l.slug),
             "engineUrl": url_for("static", filename="coaching/engine/stockfish-18-lite-single.js"),
             "csrf": generate_csrf(),
         }
     return render_template("coaching/lesson.html", l=l, assignment=assignment, siblings=siblings,
-                           game_cfg=game_cfg)
+                           game_cfg=game_cfg, lset=lset, prev_l=prev_l, next_l=next_l, preview=preview,
+                           manage=staff and _can_manage(l))
 
 
 def _slugify(text):
@@ -642,7 +859,7 @@ def lesson_edit(slug=None):
 @bp.route("/app/library/import", methods=["GET", "POST"])
 @roles_required("coach")
 def lesson_import():
-    """Turn every chapter of a public/unlisted Lichess study into a lesson."""
+    """Turn every chapter of a public/unlisted Lichess study into a lesson, grouped as one study."""
     if current_user.is_coach and (not current_user.coach or current_user.coach.status != "approved"):
         abort(403)
     form = StudyImportForm()
@@ -663,29 +880,42 @@ def lesson_import():
             return render_template("coaching/lesson_import.html", form=form)
 
         study_name = chapters[0]["headers"].get("StudyName") or ""
+        study_url = f"https://lichess.org/study/{sid}"
+        st = LessonSet.query.filter_by(source_url=study_url).first()
+        if not st:
+            st = LessonSet(title=(study_name or study_url)[:200], source_url=study_url, published=False,
+                           created_by_id=current_user.id)
+            db.session.add(st)
+            db.session.flush()
+        pos = len(st.items)
+        existing = {g.source_url for g in LessonGame.query.filter(LessonGame.source_url.like(study_url + "%")).all()}
         imported = 0
         for i, ch in enumerate(chapters, 1):
             h = ch["headers"]
-            source = (h.get("ChapterURL") or f"https://lichess.org/study/{sid}#{i}")[:300]
-            if LessonGame.query.filter_by(source_url=source).first():
+            source = (h.get("ChapterURL") or f"{study_url}#{i}")[:300]
+            if source in existing:
                 continue  # already imported this chapter
             name = h.get("StudyName") or study_name
             title = (h.get("ChapterName") or f"{name} ({i})")[:160]
             l = Lesson(slug=_slugify(title), title=title, track=form.track.data, level=int(form.level.data),
                        minutes=15, summary=name[:300] or None, body=None,
                        fen=(h.get("FEN") or lichess.START_FEN)[:100], solution=None,
-                       published=True, created_by_id=current_user.id)
+                       published=st.published, created_by_id=current_user.id)  # drafts until published
             db.session.add(l)
             db.session.flush()
-            orient = (h.get("Orientation") or "white").lower()
-            db.session.add(LessonGame(lesson_id=l.id, pgn=ch["pgn"], study_name=name[:200] or None,
-                                      source_url=source, orientation="black" if orient == "black" else "white",
-                                      your_turn="[]"))
+            orient = "black" if (h.get("Orientation") or "white").lower() == "black" else "white"
+            g = LessonGame(lesson_id=l.id, pgn=ch["pgn"], study_name=name[:200] or None, source_url=source,
+                           orientation=orient, your_turn="[]")
+            if form.auto_puzzle.data:
+                g.set_turns(lichess.bottom_side_turns(ch["pgn"], orient))
+            db.session.add(g)
+            db.session.add(LessonSetItem(set_id=st.id, lesson_id=l.id, position=pos))
+            pos += 1
             imported += 1
         log_event(current_user, "imported Lichess study", study_name[:80])
         db.session.commit()
         flash(f'Imported {imported} lesson{"" if imported == 1 else "s"} from "{study_name}".', "success")
-        return redirect(url_for("coaching.library", track=form.track.data))
+        return redirect(url_for("coaching.lesson_set", set_id=st.id))
     return render_template("coaching/lesson_import.html", form=form)
 
 
@@ -702,7 +932,7 @@ def _json_body():
 def lesson_turns(slug):
     """Coach marks or unmarks a "Your turn" move. Body: {"ply": n, "on": bool}."""
     l = Lesson.query.filter_by(slug=slug).first_or_404()
-    if not l.game or not (current_user.is_admin or l.created_by_id == current_user.id):
+    if not l.game or not _can_manage(l):
         abort(403)
     data, ply = _json_body()
     if ply < 0 or ply > 1000:
@@ -722,7 +952,7 @@ def lesson_turns(slug):
 def lesson_found(slug):
     """A learner found a "Your turn" move. Body: {"ply": n}."""
     l = Lesson.query.filter_by(slug=slug).first_or_404()
-    if not l.game or not current_user.is_learner:
+    if not l.game or not current_user.is_learner or l.id not in _assigned_ids(current_user):
         abort(403)
     _, ply = _json_body()
     if ply not in l.game.turns:

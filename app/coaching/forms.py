@@ -182,6 +182,7 @@ class StudyImportForm(FlaskForm):
     track = SelectField("Track", choices=TRACKS)
     level = SelectField("Level", choices=[("1", "1 - Beginner"), ("2", "2 - Developing"),
                                           ("3", "3 - Intermediate"), ("4", "4 - Advanced")], default="2")
+    auto_puzzle = BooleanField("The side at the bottom of the board finds every move", default=False)
     submit = SubmitField("Import")
 
 
