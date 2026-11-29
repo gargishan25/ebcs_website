@@ -635,15 +635,16 @@ def lesson_set(set_id):
     if not staff and (not st.published or (current_user.is_learner and st.id not in _assigned_set_ids(current_user))):
         abort(404)
     chapters = [l for l in st.lessons if staff or l.published]
+    ids = [l.id for l in chapters] or [0]
+    turns_by = {g.lesson_id: g.turns for g in LessonGame.query.filter(LessonGame.lesson_id.in_(ids))}  # one query
     progress = {}
     if current_user.is_learner:
         progs = {p.lesson_id: p for p in LessonProgress.query.filter(
-            LessonProgress.user_id == current_user.id,
-            LessonProgress.lesson_id.in_([l.id for l in chapters] or [0]))}
+            LessonProgress.user_id == current_user.id, LessonProgress.lesson_id.in_(ids))}
         for l in chapters:
             pr = progs.get(l.id)
-            turns = l.game.turns if l.game else []
-            progress[l.id] = {"done": chapter_done(l, pr),
+            turns = turns_by.get(l.id, [])
+            progress[l.id] = {"done": chapter_done(l, pr, turns),
                               "found": len(set(pr.found_list) & set(turns)) if pr else 0, "total": len(turns)}
     done = sum(1 for v in progress.values() if v["done"])
     return render_template("coaching/lesson_set.html", st=st, chapters=chapters, progress=progress, done=done,

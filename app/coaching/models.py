@@ -528,8 +528,9 @@ class LessonSet(db.Model):
     created_by_id = db.Column(db.Integer, db.ForeignKey("cp_user.id"))
     created_at = db.Column(db.DateTime, default=_now)
 
+    # selectin: a study's items load in one query (for every study on the page at once)
     items = db.relationship("LessonSetItem", order_by="LessonSetItem.position", cascade="all, delete-orphan",
-                            back_populates="set")
+                            back_populates="set", lazy="selectin")
 
     @property
     def lessons(self):
@@ -550,7 +551,7 @@ class LessonSetItem(db.Model):
     position = db.Column(db.Integer, default=0)
 
     set = db.relationship("LessonSet", back_populates="items")
-    lesson = db.relationship("Lesson", backref=db.backref("set_item", uselist=False))
+    lesson = db.relationship("Lesson", backref=db.backref("set_item", uselist=False), lazy="joined")
 
 
 class SetAssignment(db.Model):
@@ -592,11 +593,12 @@ class SetAssignment(db.Model):
         return f"{done} of {total} chapters done"
 
 
-def chapter_done(lesson, prog):
+def chapter_done(lesson, prog, turns=None):
     """A chapter is done once every "Your turn" move is found (or, with none, once opened)."""
     if prog is None:
         return False
-    turns = lesson.game.turns if lesson.game else []
+    if turns is None:
+        turns = lesson.game.turns if lesson.game else []
     return set(turns) <= set(prog.found_list)
 
 
@@ -605,4 +607,5 @@ def set_progress(lesson_set, user_id):
     ids = [l.id for l in lessons]
     progs = {p.lesson_id: p for p in LessonProgress.query.filter(LessonProgress.user_id == user_id,
                                                                   LessonProgress.lesson_id.in_(ids or [0]))}
-    return sum(1 for l in lessons if chapter_done(l, progs.get(l.id))), len(lessons)
+    turns = {g.lesson_id: g.turns for g in LessonGame.query.filter(LessonGame.lesson_id.in_(ids or [0]))}
+    return sum(1 for l in lessons if chapter_done(l, progs.get(l.id), turns.get(l.id, []))), len(lessons)
