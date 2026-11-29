@@ -1,0 +1,24 @@
+{% extends "coaching/shell.html" %}
+{% import "coaching/_ui.html" as ui with context %}
+{% block title %}Admins{% endblock %}
+{% block content %}
+<div class="cx-head"><div><h1>Admins</h1></div></div>
+<div class="grid g-main">
+  <div class="card">
+    <ul class="list">
+      {% for a in admins %}
+      <li>{{ ui.avatar(a) }}<div class="grow"><div class="strong">{{ a.name }}</div><div class="small muted">{{ a.email }}</div></div>
+        <span class="meta">{{ a.last_seen_at|rel if a.last_seen_at else "" }}</span></li>
+      {% endfor %}
+    </ul>
+  </div>
+  <form class="card" method="POST" novalidate style="align-self:start">
+    {{ form.hidden_tag() }}
+    <div class="card-b">
+      {{ ui.field(form.name, autocomplete="off") }}
+      {{ ui.field(form.email, autocomplete="off") }}
+    </div>
+    <div class="card-f"><button class="btn btn-primary" type="submit">Add admin</button></div>
+  </form>
+</div>
+{% endblock %}

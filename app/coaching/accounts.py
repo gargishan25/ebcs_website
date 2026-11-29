@@ -220,3 +220,29 @@ def delete_account(user, actor):
     user.disabled = True
     log_event(actor, "deleted account", DELETED_NAME)
     db.session.commit()
+
+
+# ------------------------------------------------------------ admin invites ---
+INVITE_TTL = timedelta(hours=24)
+
+
+def invite_admin(name, email, actor):
+    """Create an admin account and email a one-time link to choose a password.
+    Returns the new user, or None if the email is already in use."""
+    email = (email or "").strip().lower()
+    if User.query.filter_by(email=email).first():
+        return None
+    user = User(email=email, name=name.strip(), role="admin")
+    user.set_password(secrets.token_urlsafe(32))  # unknown to everyone until they set one
+    db.session.add(user)
+    db.session.flush()
+    token = secrets.token_urlsafe(32)
+    db.session.add(PasswordReset(user_id=user.id, token_hash=_hash_token(token),
+                                 expires_at=_now() + INVITE_TTL))
+    log_event(actor, "added admin", user.name)
+    db.session.commit()
+    link = absolute_url("coaching.reset_password", token=token)
+    send_email(user.email, "You've been added as an EBCS Coaching admin",
+               f"Hi {user.first_name}, {actor.name} added you as an admin on EBCS Coaching. "
+               f"Click the link below to set your password. It expires in 24 hours.\n\n{link}")
+    return user

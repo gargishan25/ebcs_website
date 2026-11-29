@@ -38,6 +38,7 @@
           ("coaching.admin_activity", "Activity log", "activity", None),
         ]),
         ("Content", [("coaching.library", "Lesson library", "book", None)]),
+        ("Team", [("coaching.admin_admins", "Admins", "users", None)]),
       ] -%}
     {%- elif u.is_coach -%}
       {%- set nav = [

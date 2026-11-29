@@ -27,8 +27,9 @@ def landing():
                          .join(User, LearnerProfile.user_id == User.id)
                          .filter(User.disabled.isnot(True)).all()} - unverified_ids()),
         "sessions": Session.query.filter_by(status="completed").count(),
-        "hours": int((db.session.query(func.coalesce(func.sum(HourEntry.minutes), 0))
-                      .filter(HourEntry.status == "verified").scalar() or 0) / 60),
+        # nearest whole hour; 30 minutes and up rounds up (e.g. 2h30m -> 3, 2h29m -> 2)
+        "hours": (int(db.session.query(func.coalesce(func.sum(HourEntry.minutes), 0))
+                      .filter(HourEntry.status == "verified").scalar() or 0) + 30) // 60,
     }
     return render_template("coaching/landing.html", stats=stats, active_page="coaching")
 

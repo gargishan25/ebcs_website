@@ -41,10 +41,10 @@
 
   <div class="wrap">
     <div class="cx-pub-stats">
-      <div><b class="num">{{ stats.coaches }}</b><span>approved coaches</span></div>
-      <div><b class="num">{{ stats.learners }}</b><span>learners signed up</span></div>
-      <div><b class="num">{{ stats.sessions }}</b><span>sessions taught</span></div>
-      <div><b class="num">{{ stats.hours }}</b><span>hours of coaching</span></div>
+      <div><b class="num" data-count="{{ stats.coaches }}">{{ stats.coaches }}</b><span>approved coaches</span></div>
+      <div><b class="num" data-count="{{ stats.learners }}">{{ stats.learners }}</b><span>learners signed up</span></div>
+      <div><b class="num" data-count="{{ stats.sessions }}">{{ stats.sessions }}</b><span>sessions taught</span></div>
+      <div><b class="num" data-count="{{ stats.hours }}">{{ stats.hours }}</b><span>hours of coaching</span></div>
     </div>
   </div>
 
@@ -104,4 +104,34 @@
     </div>
   </section>
 </div>
+<script>
+/* Count-up: each stat rolls from 0 to its real value when it scrolls into view.
+   The real number is already in the HTML, so without JavaScript (or with
+   "reduce motion" turned on) visitors simply see the final figures. */
+(function () {
+  var els = document.querySelectorAll("[data-count]");
+  if (!els.length || !("IntersectionObserver" in window)) return;
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  function run(el) {
+    var target = parseInt(el.getAttribute("data-count"), 10) || 0;
+    if (target <= 0) return;
+    el.style.display = "inline-block";
+    el.style.minWidth = el.offsetWidth + "px";   // no jiggle as digits grow
+    var start = null, dur = Math.min(1800, 900 + target * 15);
+    function step(t) {
+      if (start === null) start = t;
+      var p = Math.min(1, (t - start) / dur);
+      var eased = 1 - Math.pow(1 - p, 3);          // fast start, gentle finish
+      el.textContent = Math.round(target * eased);
+      if (p < 1) requestAnimationFrame(step); else el.textContent = target;
+    }
+    el.textContent = "0";
+    requestAnimationFrame(step);
+  }
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) { if (e.isIntersecting) { io.unobserve(e.target); run(e.target); } });
+  }, { threshold: 0.4 });
+  els.forEach(function (el) { io.observe(el); });
+})();
+</script>
 {% endblock %}

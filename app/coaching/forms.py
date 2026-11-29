@@ -200,3 +200,9 @@ class ResetForm(FlaskForm):
     password = PasswordField("New password", validators=[DataRequired(), Length(min=8, message="At least 8 characters.")])
     confirm = PasswordField("Confirm password", validators=[DataRequired(), EqualTo("password", "Passwords must match.")])
     submit = SubmitField("Save password")
+
+
+class AddAdminForm(FlaskForm):
+    name = StringField("Full name", validators=[DataRequired(), Length(max=120)])
+    email = StringField("Email", validators=[DataRequired(), Email(), Length(max=160)])
+    submit = SubmitField("Add admin")

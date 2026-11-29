@@ -10,11 +10,11 @@ from sqlalchemy import func
 from ..models import db
 from . import bp
 from .catalog import COACH_STATUSES
-from .forms import AvailabilityForm, CoachReviewForm
+from .forms import AddAdminForm, AvailabilityForm, CoachReviewForm
 from .matching import WEIGHTS, rank
 from .models import (CoachProfile, Event, HourEntry, LearnerProfile, Message, Pairing, Session as CSession,
                      User, log_event)
-from .accounts import delete_account, send_match_emails, set_active, unverified_ids
+from .accounts import delete_account, invite_admin, send_match_emails, set_active, unverified_ids
 from .util import bars_svg, local_to_utc, roles_required
 from .views_app import _week_start_local
 
@@ -302,3 +302,19 @@ def admin_edit_availability(user_id):
         flash("Availability updated.", "success")
         return redirect(back)
     return render_template("coaching/admin_availability.html", user=user, form=form, back=back)
+
+
+# ------------------------------------------------------------------ admins ---
+@bp.route("/app/admin/admins", methods=["GET", "POST"])
+@admin_only
+def admin_admins():
+    form = AddAdminForm()
+    if form.validate_on_submit():
+        user = invite_admin(form.name.data, form.email.data, current_user)
+        if user is None:
+            form.email.errors.append("An account with that email already exists. Use a different email.")
+        else:
+            flash(f"Invite sent to {user.email}.", "success")
+            return redirect(url_for("coaching.admin_admins"))
+    admins = User.query.filter_by(role="admin").order_by(User.created_at).all()
+    return render_template("coaching/admin_admins.html", form=form, admins=admins)
