@@ -17,6 +17,12 @@
       <input type="hidden" name="on" value="{{ '0' if st.published else '1' }}">
       <button class="btn {{ '' if st.published else 'btn-primary' }}" type="submit">{{ "Unpublish all chapters" if st.published else "Publish all chapters" }}</button>
     </form>
+    <form method="POST" action="{{ url_for('coaching.lesson_set_track', set_id=st.id) }}" class="bulk">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label class="small muted" for="set-track">Section</label>
+      <select id="set-track" name="track">{% for k, label in cat.TRACKS %}<option value="{{ k }}" {% if st.first and st.first.track == k %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      <button class="btn" type="submit">Move</button>
+    </form>
     <form method="POST" action="{{ url_for('coaching.lesson_set_puzzle', set_id=st.id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button class="btn" type="submit">Turn every chapter into a puzzle</button>

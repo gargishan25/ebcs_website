@@ -165,7 +165,7 @@ class HourForm(FlaskForm):
 
 class LessonForm(FlaskForm):
     title = StringField("Title", validators=[DataRequired(), Length(max=160)])
-    track = SelectField("Track", choices=TRACKS)
+    track = SelectField("Section", choices=TRACKS)
     level = SelectField("Level", choices=[("1", "1 - Beginner"), ("2", "2 - Developing"),
                                           ("3", "3 - Intermediate"), ("4", "4 - Advanced")], default="1")
     minutes = IntegerField("Minutes", default=15, validators=[Optional(), NumberRange(min=5, max=120)])
@@ -179,7 +179,7 @@ class LessonForm(FlaskForm):
 
 class StudyImportForm(FlaskForm):
     link = StringField("Study link", validators=[DataRequired(), Length(max=300)])
-    track = SelectField("Track", choices=TRACKS)
+    track = SelectField("Section", choices=TRACKS)
     level = SelectField("Level", choices=[("1", "1 - Beginner"), ("2", "2 - Developing"),
                                           ("3", "3 - Intermediate"), ("4", "4 - Advanced")], default="2")
     auto_puzzle = BooleanField("The side at the bottom of the board finds every move", default=False)

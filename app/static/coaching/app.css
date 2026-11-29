@@ -514,6 +514,9 @@ kbd, .kbd {
 .lesson-item > .lesson-card { flex: 1; min-width: 0; }
 .lesson-item .pick { position: absolute; top: 10px; right: 10px; width: 18px; height: 18px; z-index: 3; cursor: pointer; accent-color: var(--blue); }
 .cx-head .actions form { display: inline-flex; }
+.cx-head .actions form.bulk { align-items: center; gap: 6px; }
+.cx-head .actions form.bulk[hidden] { display: none; }
+.cx-head .actions form.bulk select { height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); font: inherit; font-size: 13px; }
 
 /* ------------------------------------------------------------- palette --- */
 .pal-back { position: fixed; inset: 0; background: rgba(14,23,38,.35); z-index: 80; display: none; align-items: flex-start; justify-content: center; padding-top: 14vh; }

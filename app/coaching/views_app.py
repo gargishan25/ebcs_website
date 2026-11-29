@@ -670,6 +670,45 @@ def lesson_set_publish(set_id):
     return redirect(url_for("coaching.lesson_set", set_id=st.id))
 
 
+_TRACK_LABELS = dict(TRACKS)
+
+
+@bp.route("/app/library/set/<int:set_id>/track", methods=["POST"])
+@roles_required("coach")
+def lesson_set_track(set_id):
+    st = _manage_set_or_403(set_id)
+    track = request.form.get("track")
+    if track in _TRACK_LABELS:
+        for l in st.lessons:
+            l.track = track
+        db.session.commit()
+        flash(f"Moved to {_TRACK_LABELS[track]}.", "success")
+    return redirect(url_for("coaching.lesson_set", set_id=st.id))
+
+
+@bp.route("/app/library/move", methods=["POST"])
+@roles_required("coach")
+def library_move():
+    track = request.form.get("track")
+    if track not in _TRACK_LABELS:
+        abort(400)
+    n = 0
+    for sid in request.form.getlist("set", type=int):
+        st = db.session.get(LessonSet, sid)
+        if st and _can_manage(st):
+            for l in st.lessons:
+                l.track = track
+            n += 1
+    for lid in request.form.getlist("lesson", type=int):
+        l = db.session.get(Lesson, lid)
+        if l and _can_manage(l):
+            l.track = track
+            n += 1
+    db.session.commit()
+    flash(f'{n} lesson{"" if n == 1 else "s"} moved to {_TRACK_LABELS[track]}.', "success")
+    return redirect(request.referrer or url_for("coaching.library"))
+
+
 @bp.route("/app/library/set/<int:set_id>/puzzle", methods=["POST"])
 @roles_required("coach")
 def lesson_set_puzzle(set_id):
