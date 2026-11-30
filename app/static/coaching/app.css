@@ -467,23 +467,25 @@ kbd, .kbd {
   border-radius: 6px; overflow: hidden; box-shadow: 0 0 0 1px rgba(12,44,91,.18), var(--shadow-1); user-select: none; touch-action: none;
 }
 .sq { position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 1; min-width: 0; min-height: 0; overflow: hidden; }
-.sq.l { background: #e8edf3; }
-.sq.d { background: #8fa6c1; }
+.sq.l { background: #eef4fb; }
+.sq.d { background: #7a9cc6; }
 .sq .co { position: absolute; font: 600 9px var(--mono); opacity: .75; pointer-events: none; }
 .sq .co.f { right: 3px; bottom: 1px; }
 .sq .co.r { left: 3px; top: 2px; }
 .sq.l .co { color: #6f86a3; }
 .sq.d .co { color: #eef2f7; }
 .sq.sel { box-shadow: inset 0 0 0 3px rgba(195,154,67,.95); }
-.sq.last::after { content: ""; position: absolute; inset: 0; background: rgba(195,154,67,.32); }
-.sq.tgt::before { content: ""; position: absolute; width: 28%; height: 28%; border-radius: 50%; background: rgba(12,44,91,.28); z-index: 1; }
-.sq.tgt.cap::before { width: 86%; height: 86%; background: none; border: 4px solid rgba(12,44,91,.28); box-sizing: border-box; }
+.sq.last::after { content: ""; position: absolute; inset: 0; background: rgba(195,154,67,.32); animation: sq-fade .25s ease-out; }
+.sq.tgt::before { content: ""; position: absolute; width: 18%; height: 18%; border-radius: 50%; background: rgba(12,44,91,.35); z-index: 1; animation: dot-in .16s ease-out; }
+.sq.tgt.cap::before { width: 62%; height: 62%; background: none; border: 3px solid rgba(12,44,91,.35); box-sizing: border-box; }
+@keyframes dot-in { from { transform: scale(.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes sq-fade { from { opacity: 0; } to { opacity: 1; } }
 .sq.check { background: radial-gradient(circle, rgba(177,41,31,.75) 0%, rgba(177,41,31,.35) 45%, transparent 72%) !important; }
 .pc { position: relative; z-index: 2; font-size: min(9.2vw, 46px); line-height: 1; cursor: grab; transform: translateY(-2%);
       font-family: "Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols 2", "DejaVu Sans", serif; }
 .mini-board .pc { font-size: min(3.6vw, 24px); cursor: default; }
-.pc.w { color: #fff; -webkit-text-stroke: 1.15px #1b2433; paint-order: stroke fill; text-shadow: 0 1px 1px rgba(0,0,0,.25); }
-.pc.b { color: #141b26; text-shadow: 0 1px 0 rgba(255,255,255,.25); }
+.pc.w { color: #ffffff; -webkit-text-stroke: 1.6px #111a2b; paint-order: stroke fill; filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); }
+.pc.b { color: #1b2535; -webkit-text-stroke: 0.6px #0a0f18; paint-order: stroke fill; filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); }
 .board.ro .pc { cursor: default; }
 .board-bar { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 .board-status { font-size: 13px; color: var(--ink-2); min-height: 20px; }
@@ -748,7 +750,7 @@ kbd, .kbd {
 @keyframes cx-ring { from { stroke-dashoffset: var(--c); } }
 
 /* lesson boards: slide, solve glow, wrong-move shake (see board.js) */
-.pc.slide { transition: transform .2s cubic-bezier(.2,.7,.2,1); }
+.pc.slide { transition: transform .32s cubic-bezier(.22,.8,.25,1); }
 .board.solved { box-shadow: 0 0 0 3px var(--green), 0 0 28px rgba(29,115,72,.45); transition: box-shadow .3s; }
 .board.solved .sq.last::after { animation: cx-pulse .7s ease 2; }
 @keyframes cx-pulse { 50% { background: rgba(29,115,72,.45); } }
