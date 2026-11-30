@@ -37,7 +37,10 @@
           ("coaching.admin_messages", "Safety", "shield", admin_counts.flagged),
           ("coaching.admin_activity", "Activity log", "activity", None),
         ]),
-        ("Content", [("coaching.library", "Lesson library", "book", None)]),
+        ("Content", [
+          ("coaching.library", "Lesson library", "book", None),
+          ("coaching.explorer_page", "Opening explorer", "chart", None),
+        ]),
         ("Team", [("coaching.admin_admins", "Admins", "users", None)]),
       ] -%}
     {%- elif u.is_coach -%}
@@ -48,7 +51,10 @@
           ("coaching.inbox", "Messages", "message", unread_count),
           ("coaching.hours", "Hours supported", "clock", None),
         ]),
-        ("Teach", [("coaching.library", "Lesson library", "book", None)]),
+        ("Teach", [
+          ("coaching.library", "Lesson library", "book", None),
+          ("coaching.explorer_page", "Opening explorer", "chart", None),
+        ]),
       ] -%}
     {%- else -%}
       {%- set nav = [
@@ -57,6 +63,7 @@
           ("coaching.schedule", "Sessions", "calendar", None),
           ("coaching.inbox", "Messages", "message", unread_count),
           ("coaching.library", "Lessons", "book", None),
+          ("coaching.explorer_page", "Opening explorer", "chart", None),
         ]),
       ] -%}
     {%- endif -%}

@@ -510,6 +510,37 @@ kbd, .kbd {
 .gv-eval { font: 700 20px var(--mono); color: var(--ink); margin: 2px 0; min-height: 26px; }
 .gv-line { font-family: var(--mono); font-size: 12.5px; color: var(--ink-2); }
 .gv-source { margin-top: 12px; }
+.gv-lichess { margin-top: 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.gv-lichess .gv-sec + .gv-sec { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line-2); }
+.gv-lichess .gv-line { font-size: 13px; margin-top: 4px; }
+.gv-lichess .eyebrow { margin-bottom: 2px; }
+
+/* opening explorer page */
+.ex-board { width: 100%; max-width: 440px; }
+.ex-board .board { width: 100%; }
+.ex-search { width: 100%; height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r); font: 13.5px var(--sans); background: var(--surface); color: var(--ink); }
+.ex-openings { margin-top: 8px; max-height: 240px; overflow-y: auto; }
+.ex-openings .btn { width: 100%; justify-content: flex-start; font-weight: 400; }
+.ex-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.ex-tabs .btn.on { background: var(--blue-soft); border-color: #b9cdea; color: var(--blue); }
+.ex-filters { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 10px; }
+.ex-filters label { display: flex; flex-direction: column; gap: 4px; }
+.ex-filters select { height: 30px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); font: 13px var(--sans); padding: 0 6px; }
+.ex-moves td { vertical-align: middle; }
+.ex-row { cursor: pointer; }
+.ex-row:hover, .ex-row:focus { background: var(--line-2); outline: none; }
+.ex-san { font-family: var(--mono); font-weight: 600; }
+.ex-none { padding: 10px 0; }
+.ex-key { margin-top: 8px; }
+.ex-game { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.ex-game a { color: var(--blue); }
+
+/* result bars: white / draws / black */
+.xr { display: flex; height: 10px; border-radius: 3px; overflow: hidden; border: 1px solid var(--line); min-width: 120px; }
+.xr i { display: block; height: 100%; }
+.xr .xw { background: #ffffff; }
+.xr .xd { background: #c8d1de; }
+.xr .xb { background: #364357; }
 .lesson-item { position: relative; display: flex; }
 .lesson-item > .lesson-card { flex: 1; min-width: 0; }
 .lesson-item .pick { position: absolute; top: 10px; right: 10px; width: 18px; height: 18px; z-index: 3; cursor: pointer; accent-color: var(--blue); }

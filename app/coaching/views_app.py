@@ -11,6 +11,7 @@ from . import bp
 from .catalog import DAYS, HOURS, SKILLS, SKILL_LABELS, TRACKS
 from .forms import (AssignForm, AvailabilityForm, FeedbackForm, HourForm, LessonForm, MessageForm,
                     ReportForm, SessionForm, StudyImportForm)
+from . import explorer as lexplorer
 from . import lichess
 from .models import (Assignment, HourEntry, Lesson, LessonGame, LessonProgress, LessonSet, LessonSetItem, Message,
                      Pairing, Session as CSession, SetAssignment, SkillAssessment, User, chapter_done, log_event)
@@ -800,6 +801,33 @@ def library_delete():
     return redirect(request.referrer or url_for("coaching.library"))
 
 
+@bp.route("/app/explorer")
+@login_required
+def explorer_page():
+    return render_template("coaching/explorer.html",
+                           data_url=url_for("coaching.explorer_data"),
+                           csrf=generate_csrf())
+
+
+@bp.route("/app/explorer/data")
+@login_required
+def explorer_data():
+    """Lichess data for signed-in users only. The token stays on the server."""
+    kind = request.args.get("kind", "")
+    try:
+        if kind == "openings":
+            return jsonify(lexplorer.openings(request.args.get("q", "")))
+        return jsonify(lexplorer.position(kind, request.args.get("fen", ""),
+                                          speeds=request.args.get("speeds", "blitz,rapid,classical"),
+                                          ratings=request.args.get("ratings", "1600,1800,2000,2200,2500")))
+    except lexplorer.Busy:
+        return jsonify({"error": "busy"}), 429
+    except lexplorer.Unavailable:
+        return jsonify({"error": "unavailable"}), 503
+    except ValueError:
+        return jsonify({"error": "bad request"}), 400
+
+
 @bp.route("/app/library/<slug>")
 @login_required
 def lesson(slug):
@@ -852,6 +880,7 @@ def lesson(slug):
             "turnsUrl": url_for("coaching.lesson_turns", slug=l.slug),
             "foundUrl": "" if preview else url_for("coaching.lesson_found", slug=l.slug),
             "engineUrl": url_for("static", filename="coaching/engine/stockfish-18-lite-single.js"),
+            "lichessUrl": url_for("coaching.explorer_data"),
             "csrf": generate_csrf(),
         }
     return render_template("coaching/lesson.html", l=l, assignment=assignment, siblings=siblings,

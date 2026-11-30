@@ -1,0 +1,68 @@
+{% extends "coaching/shell.html" %}
+{% set active_nav = "coaching.explorer_page" %}
+{% block title %}Opening explorer{% endblock %}
+{% block crumbs %}<b>Opening explorer</b>{% endblock %}
+{% block content %}
+<div class="cx-head">
+  <div>
+    <h1>Opening explorer</h1>
+    <div class="sub">See which moves strong players choose in any position. Play moves on the board, or pick an opening below.</div>
+  </div>
+</div>
+
+<div class="grid g-2" style="align-items:start;gap:28px">
+  <div class="card"><div class="card-b">
+    <div class="ex-board" data-explorer></div>
+    <div class="board-bar">
+      <button class="btn" type="button" data-reset>Reset board</button>
+      <button class="btn" type="button" data-undo>Undo move</button>
+    </div>
+    <div class="board-status" data-status></div>
+  </div></div>
+
+  <div class="stack">
+    <div class="card"><div class="card-b">
+      <input type="search" class="ex-search" data-opening-search placeholder="Search openings, e.g. Sicilian Defense" aria-label="Search openings">
+      <ul class="list ex-openings" data-opening-results></ul>
+    </div></div>
+
+    <div class="card"><div class="card-b">
+      <div class="ex-tabs" role="tablist">
+        <button type="button" class="btn btn-sm on" role="tab" data-tab="masters" aria-selected="true">Masters</button>
+        <button type="button" class="btn btn-sm" role="tab" data-tab="lichess" aria-selected="false">Lichess players</button>
+      </div>
+      <div class="ex-filters" data-filters hidden>
+        <label class="small">Game speed
+          <select data-speed>
+            <option value="blitz,rapid,classical">All</option>
+            <option value="blitz">Blitz</option>
+            <option value="rapid">Rapid</option>
+            <option value="classical">Classical</option>
+          </select>
+        </label>
+        <label class="small">Player rating
+          <select data-rating>
+            <option value="1600,1800,2000,2200,2500">1600 and up</option>
+            <option value="2000,2200,2500">2000 and up</option>
+            <option value="2200,2500">2200 and up</option>
+          </select>
+        </label>
+      </div>
+      <table class="tbl ex-moves">
+        <thead><tr><th>Move</th><th>Games</th><th>Results</th></tr></thead>
+        <tbody data-moves></tbody>
+      </table>
+      <div class="small muted ex-none" data-none hidden>No games found from this position.</div>
+      <div class="ex-key small muted">White wins / Draws / Black wins</div>
+    </div></div>
+
+    <div class="card">
+      <div class="card-h"><h2>Top games from this position</h2></div>
+      <ul class="list" data-top></ul>
+    </div>
+  </div>
+</div>
+
+<script type="application/json" id="explorer-cfg">{{ {"data": data_url}|tojson }}</script>
+{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', filename='coaching/explorer.js') }}"></script>{% endblock %}

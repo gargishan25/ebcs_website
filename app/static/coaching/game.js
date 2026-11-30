@@ -44,8 +44,9 @@ async function init(cfg) {
   const nav = el("div", "board-bar gv-nav");
   const tools = el("div", "board-bar");
   const engineBox = el("div", "gv-engine");
+  const lichessBox = el("div", "gv-lichess");
   const moves = el("div", "movelist gv-moves");
-  host.replaceChildren(surface, prompt, status, nav, tools, engineBox, moves);
+  host.replaceChildren(surface, prompt, status, nav, tools, engineBox, lichessBox, moves);
   const flip = cfg.orientation === "black";
 
   const Chess = await loadChess();
@@ -190,6 +191,7 @@ async function init(cfg) {
 
     // engine panel
     engineBox.hidden = mode !== "explore";
+    showLichess();
 
     // move list (learners only see moves up to the next unsolved puzzle)
     moves.replaceChildren();
@@ -284,6 +286,74 @@ async function init(cfg) {
       body: JSON.stringify(body),
       credentials: "same-origin",
     }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  }
+
+  /* ----- Lichess data for this position: cloud evaluation, masters, endgame ----- */
+  let lichessFen = null, lichessSeq = 0;
+  function showLichess() {
+    lichessBox.hidden = mode !== "view" || !cfg.lichessUrl;
+    if (lichessBox.hidden) return;
+    const fen = fens[p];
+    if (fen === lichessFen) return;
+    lichessFen = fen;
+    const seq = ++lichessSeq;
+    lichessBox.replaceChildren(el("div", "gv-line muted", "Checking Lichess…"));
+    const endgame = pieceCount(fen) <= 7;
+    Promise.all([
+      lichessGet("cloud", fen),
+      lichessGet("masters", fen),
+      endgame ? lichessGet("tablebase", fen) : Promise.resolve(undefined),
+    ]).then(([cloud, masters, table]) => {
+      if (seq !== lichessSeq) return;
+      lichessBox.replaceChildren();
+      const failed = [cloud, masters, table].some((r) => r === null);
+      if (cloud && cloud.found) section(lichessBox, "Lichess cloud evaluation", evalText(cloud));
+      if (masters && masters.moves && masters.moves.length) {
+        const rows = masters.moves.filter((m) => m.white + m.draws + m.black > 0).slice(0, 4).map((m) => {
+          const n = m.white + m.draws + m.black;
+          return `${m.san}: played ${n} times, White won ${Math.round((m.white / n) * 100)}%`;
+        });
+        if (rows.length) section(lichessBox, "Masters played here", rows);
+      }
+      if (table && table.found) section(lichessBox, "Endgame result", [endgameText(table.category, turnOf(fen))]);
+      if (failed) {
+        const sec = el("div", "gv-sec");
+        sec.append(el("div", "small muted", "Lichess data is unavailable right now."));
+        lichessBox.append(sec);
+      }
+      if (!lichessBox.children.length) lichessBox.hidden = true;
+    });
+  }
+  async function lichessGet(kind, fen) {
+    try {
+      const res = await fetch(`${cfg.lichessUrl}?${new URLSearchParams({ kind, fen })}`, { credentials: "same-origin" });
+      return res.ok ? await res.json() : null;
+    } catch (_) { return null; }
+  }
+  function section(parent, heading, lines) {
+    const sec = el("div", "gv-sec");
+    sec.append(el("div", "eyebrow", heading));
+    const list = Array.isArray(lines) ? lines : [lines];
+    list.forEach((t) => sec.append(el("div", "gv-line", t)));
+    parent.append(sec);
+  }
+  function evalText(c) {
+    // Lichess's cloud evaluation is from White's side.
+    if (c.mate != null) return c.mate > 0 ? `M${c.mate}` : `-M${Math.abs(c.mate)}`;
+    if (c.cp == null) return "";
+    const v = c.cp / 100;
+    return (v > 0 ? "+" : "") + v.toFixed(2);
+  }
+  function endgameText(category, toMove) {
+    // Tablebase categories describe the side to move.
+    const other = toMove === "w" ? "Black" : "White";
+    const mover = toMove === "w" ? "White" : "Black";
+    if (category === "win") return `Win for ${mover}`;
+    if (category === "loss") return `Win for ${other}`;
+    return "Draw";
+  }
+  function pieceCount(fen) {
+    return (fen.split(" ")[0].match(/[A-Za-z]/g) || []).length;
   }
 
   /* ----- engine (Stockfish in a web worker) ----- */
